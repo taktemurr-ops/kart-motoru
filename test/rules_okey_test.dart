@@ -30,7 +30,7 @@ TableState st101(List<List<int>> hands,
       for (var i = 0; i < melds.length; i++) [Okey101Rules.kMeldOwner + (owners.length > i ? owners[i] : 1), ...melds[i]],
     ],
     turn: turn,
-    vars: List.filled(14, 0),
+    vars: List.filled(16, 0),
   );
   s.vars[0] = phase;
   s.vars[1] = okeyKind; // varsayılan: kırmızı 13 okey
@@ -383,7 +383,7 @@ void main() {
       expect(rules.matchPoints(s3), [-101, 14 + 101, 10, 202]);
     });
 
-    test('deste biterse el kazanansız: maçta yalnız elde kalan okey 101 ve oyun içi cezalar', () {
+    test('deste biterse (okey-gg): açan varsa açmayan 202, açan el toplamı (okey 101); kimse açmadıysa yazılmaz', () {
       final s = endState(last: tl(y, 7, 1));
       s
         ..vars[0] = 0
@@ -392,7 +392,82 @@ void main() {
       rules.apply(s, const TAction(1, [], 0));
       expect(s.over, isTrue);
       expect(s.hands.any((h) => h.isEmpty), isFalse);
-      expect(rules.matchPoints(s), [0, 101, 0, 101]);
+      expect(rules.matchPoints(s), [7, 14 + 101, 5 * 2, 202 + 101]);
+      final t = endState(last: tl(y, 7, 1), othersOpened: false);
+      t
+        ..vars[2] = 0
+        ..vars[0] = 0
+        ..piles[0].clear()
+        ..vars[10 + 3] = 1;
+      rules.apply(t, const TAction(1, [], 0));
+      expect(rules.matchPoints(t), [0, 0, 0, 101]);
+    });
+
+    test('artan açılış: 120 ile açılmışsa sonraki en az 121; 6 çiftten sonra en az 7 çift', () {
+      final s = st101([h101, [], [], []], okeyKind: kind);
+      s.vars[14] = 120;
+      expect(rules.openNeed(s), 121);
+      expect(rules.legalActions(s).where((a) => a.kind == 5), isEmpty);
+      const flat = Okey101Rules(progressive: false);
+      expect(flat.legalActions(s).where((a) => a.kind == 5).length, 1);
+      // Açılış değeri kaydedilir.
+      final s2 = st101([h101, [], [], []], okeyKind: kind);
+      rules.apply(s2, rules.legalActions(s2).firstWhere((a) => a.kind == 5));
+      expect(s2.vars[14], 101);
+      expect(rules.openNeed(s2), 102);
+      final p6 = [tl(y, 1), tl(y, 1, 1), tl(b, 4), tl(b, 4, 1), tl(k, 9), tl(k, 9, 1), tl(r, 3), tl(r, 3, 1), tl(y, 11), tl(y, 11, 1), tl(b, 8), tl(b, 8, 1), tl(k, 12)];
+      final s3 = st101([p6, [], [], []], okeyKind: kind);
+      s3.vars[15] = 6;
+      expect(rules.legalActions(s3).where((a) => a.kind == 6), isEmpty);
+      s3.vars[15] = 5;
+      final o6 = rules.legalActions(s3).where((a) => a.kind == 6).toList();
+      expect(o6.length, 1);
+      rules.apply(s3, o6.single);
+      expect(s3.vars[15], 6);
+    });
+
+    test('okeyi masadan alma: gerçek taş okeyin yerine, okey ele; okeyi açana 101 ceza; grupta dört renk şart', () {
+      final s = st101([
+        [tl(y, 4), tl(b, 9), tl(k, 11)],
+        [],
+        [],
+        [],
+      ], melds: [
+        [tl(y, 3), tl(r, 13), tl(y, 5)],
+        [tl(b, 7), tl(k, 7), tl(r, 13, 1)],
+      ]);
+      s.vars[2] = 0x3;
+      final l = rules.legalActions(s).where((a) => a.kind == 4).toList();
+      expect(l, [TAction(4, [tl(y, 4)], 0)]);
+      rules.apply(s, l.single);
+      expect(rules.melds(s)[0].toSet(), {tl(y, 3), tl(y, 4), tl(y, 5)});
+      expect(s.hands[0], contains(tl(r, 13)));
+      expect(rules.inPlayPenalty(s, 1), 101);
+      // 3'lü grupta (mavi-siyah 7 + okey) sarı 7 ile okey alınamaz; 4'lüde alınır.
+      final t = st101([
+        [tl(y, 7), tl(b, 1)],
+        [],
+        [],
+        [],
+      ], melds: [
+        [tl(b, 7), tl(k, 7), tl(r, 13)],
+      ]);
+      t.vars[2] = 0x3;
+      expect(rules.legalActions(t).where((a) => a.kind == 4), isEmpty);
+      final u = st101([
+        [tl(y, 7), tl(b, 1)],
+        [],
+        [],
+        [],
+      ], melds: [
+        [tl(b, 7), tl(k, 7), tl(r, 7), tl(r, 13)],
+      ], owners: [0]);
+      u.vars[2] = 0x3;
+      final l2 = rules.legalActions(u).where((a) => a.kind == 4).toList();
+      expect(l2.length, 1);
+      rules.apply(u, l2.single);
+      expect(rules.inPlayPenalty(u, 0), 0); // kendi okeyi
+      expect(u.hands[0], contains(tl(r, 13)));
     });
 
     test('botlar: 120 el yasal hamle, taş korunumu, atık aynı el kullanılır, masadaki perler geçerli, usta bot ceza almaz', () {

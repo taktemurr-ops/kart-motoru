@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:studio_core/core/rng.dart';
 
 import 'cards.dart';
@@ -237,12 +239,26 @@ class MahjongRules extends TableRules {
     }
     final out = List<int>.filled(seats, 0);
     if (tsumo) {
-      final each = ((total / (seats - 1)) / 100).ceil() * 100;
-      final per = style == MahjongStyle.hongKong ? total ~/ (seats - 1) : each;
-      for (var p = 0; p < seats; p++) {
-        if (p != w) out[p] = -per;
+      if (style == MahjongStyle.hongKong) {
+        final per = total ~/ (seats - 1);
+        for (var p = 0; p < seats; p++) {
+          if (p != w) out[p] = -per;
+        }
+        out[w] = per * (seats - 1);
+      } else {
+        // Riichi kendi çekiş: doğu kazanırsa herkes üçte bir; çocuk kazanırsa
+        // doğu yarısını, diğerleri dörtte birini öder (100'e yukarı yuvarlanır).
+        int up(double v) => (v / 100).ceil() * 100;
+        final dealerWin = seatWind(s, w) == 0;
+        var sum = 0;
+        for (var p = 0; p < seats; p++) {
+          if (p == w) continue;
+          final pay = dealerWin ? up(total / 3) : (seatWind(s, p) == 0 ? up(total / 2) : up(total / 4));
+          out[p] = -pay;
+          sum += pay;
+        }
+        out[w] = sum;
       }
-      out[w] = per * (seats - 1);
     } else {
       var from = -1;
       for (var p = 0; p < seats; p++) {
@@ -403,13 +419,136 @@ class MahjongRules extends TableRules {
         if (!seven && codes(s, p).isEmpty && win != null && pinfu(c, mjKind(win), s, p)) han++;
         if (simples) han++;
         han += dragons + sw + pw;
-        if (allPungs) han += 2;
         if (seven) han += 2;
         if (full) han += closed ? 6 : 5;
         if (half) han += closed ? 3 : 2;
+        // Son taşla kazanma: haitei (kendi çekiş) / houtei (atık).
+        if (s.piles[0].length <= 14) han++;
+        // Dağılıma bağlı yaku'lar: en değerli dağılım.
+        var best = 0;
+        if (seven) {
+          if (all.every((v) => v == 0) == false && [for (var k = 0; k < 34; k++) if (all[k] > 0) k].every(mjTerminalOrHonor)) best = 2; // honroutou
+        } else {
+          final open = [
+            for (final code in codes(s, p)) (code % 100 == 1 ? 1 : 2, code ~/ 100, code % 100 == 4),
+          ];
+          final winK = win == null ? -1 : mjKind(win);
+          for (final (pair, closedSets) in riichiDecompositions(List.of(c), 4 - openSets(s, p))) {
+            final sets = [...open, for (final (t, k) in closedSets) (t, k, true)];
+            best = math.max(best, _riichiShapeHan(sets, pair, closed: closed, selfDraw: selfDraw, winK: winK));
+          }
+        }
+        han += best;
+        if (dragons == 3) han = math.max(han, 13); // daisangen (yakuman)
         if (han == 0) return -1;
         return han + all[s.vars[3]];
     }
+  }
+
+  /// Kapalı taşların bütün (çift, gruplar) dağılımları; grup: (1 sıralı / 2
+  /// üçlü, başlangıç türü).
+  static List<(int, List<(int, int)>)> riichiDecompositions(List<int> c, int need) {
+    final out = <(int, List<(int, int)>)>[];
+    final cur = <(int, int)>[];
+    void sets(int left, int pair) {
+      var f = -1;
+      for (var k = 0; k < 34; k++) {
+        if (c[k] > 0) {
+          f = k;
+          break;
+        }
+      }
+      if (f < 0) {
+        if (left == 0) out.add((pair, List.of(cur)));
+        return;
+      }
+      if (left == 0) return;
+      if (c[f] >= 3) {
+        c[f] -= 3;
+        cur.add((2, f));
+        sets(left - 1, pair);
+        cur.removeLast();
+        c[f] += 3;
+      }
+      if (mjSuited(f) && f % 9 <= 6 && c[f + 1] > 0 && c[f + 2] > 0) {
+        c[f]--;
+        c[f + 1]--;
+        c[f + 2]--;
+        cur.add((1, f));
+        sets(left - 1, pair);
+        cur.removeLast();
+        c[f]++;
+        c[f + 1]++;
+        c[f + 2]++;
+      }
+    }
+
+    for (var k = 0; k < 34; k++) {
+      if (c[k] < 2) continue;
+      c[k] -= 2;
+      sets(need, k);
+      c[k] += 2;
+    }
+    return out;
+  }
+
+  /// Bir dağılımın yaku han'ı (EMA Riichi): iipeikou/ryanpeikou, ittsu,
+  /// sanshoku (sıralı ve üçlü), toitoi, sanankou, chanta, junchan, honroutou,
+  /// shousangen. Sets: (tür 1 sıralı / 2 üçlü-dörtlü, başlangıç, kapalı).
+  int _riichiShapeHan(List<(int, int, bool)> sets, int pair, {required bool closed, required bool selfDraw, required int winK}) {
+    var han = 0;
+    final chows = [for (final x in sets) if (x.$1 == 1) x.$2];
+    final pungs = [for (final x in sets) if (x.$1 == 2) x];
+    if (closed) {
+      final cnt = <int, int>{};
+      for (final k in chows) {
+        cnt[k] = (cnt[k] ?? 0) + 1;
+      }
+      final twins = cnt.values.fold<int>(0, (a, v) => a + v ~/ 2);
+      if (twins >= 2) {
+        han += 3; // ryanpeikou
+      } else if (twins == 1) {
+        han += 1; // iipeikou
+      }
+    }
+    for (var suit = 0; suit < 3; suit++) {
+      if ([0, 3, 6].every((o) => chows.contains(suit * 9 + o))) {
+        han += closed ? 2 : 1; // ittsu
+        break;
+      }
+    }
+    for (var n = 0; n < 7; n++) {
+      if ([0, 9, 18].every((o) => chows.contains(o + n))) {
+        han += closed ? 2 : 1; // sanshoku doujun
+        break;
+      }
+    }
+    for (var n = 0; n < 9; n++) {
+      if ([0, 9, 18].every((o) => pungs.any((x) => x.$2 == o + n))) {
+        han += 2; // sanshoku doukou
+        break;
+      }
+    }
+    if (chows.isEmpty) han += 2; // toitoi
+    // Kapalı üçlüler: atıkla tamamlanan üçlü (kazanan taş başka yerde değilse) açık sayılır.
+    var concealedPungs = pungs.where((x) => x.$3).length;
+    if (!selfDraw && winK >= 0 && pungs.any((x) => x.$3 && x.$2 == winK) && pair != winK && !chows.any((k) => winK >= k && winK <= k + 2)) concealedPungs--;
+    if (concealedPungs >= 3) han += 2; // sanankou
+    bool term(int k) => mjTerminalOrHonor(k);
+    final groupsTH = [for (final k in chows) term(k) || term(k + 2), for (final x in pungs) term(x.$2), term(pair)];
+    final hasHonor = pair >= 27 || pungs.any((x) => x.$2 >= 27);
+    if (groupsTH.every((v) => v)) {
+      if (chows.isEmpty) {
+        han += 2; // honroutou
+      } else if (hasHonor) {
+        han += closed ? 2 : 1; // chanta
+      } else {
+        han += closed ? 3 : 2; // junchan
+      }
+    }
+    final dragonPungs = pungs.where((x) => x.$2 >= 31).length;
+    if (dragonPungs == 2 && pair >= 31) han += 2; // shousangen
+    return han;
   }
 
   /// Pinfu: kapalı el, dört sıralı + yakuhai olmayan çift ve iki yönlü
