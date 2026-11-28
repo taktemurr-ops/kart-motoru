@@ -1034,7 +1034,7 @@ extension _OkeyTable on _TableViewState {
               style: const TextStyle(color: kStudioText, fontWeight: FontWeight.w800, fontSize: 14)),
         ),
         const SizedBox(width: 8),
-        StudioTag(icon: Icons.timer_outlined, text: '${_seconds ~/ 60}:${(_seconds % 60).toString().padLeft(2, '0')}'),
+        _clockTag(),
       ]),
     );
   }

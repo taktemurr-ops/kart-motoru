@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:studio_core/app/game_api.dart';
 import 'package:studio_core/app/services/audio.dart';
+import 'package:studio_core/app/turn_clock.dart';
+import 'package:studio_core/core/net_texts.dart';
 import 'package:studio_core/core/game_rules.dart';
 import 'package:studio_core/core/rng.dart';
 import 'package:studio_core/core/strings.dart';
@@ -85,6 +87,34 @@ class _TableViewState extends State<TableHandView> {
   bool _queued(int seat) => _inbox.any((e) => e.$1 == seat);
   Completer<void>? _wake;
 
+  /// Çevrimiçi maçta sıra süresi: dolunca bu cihazın oyuncusu adına yapay
+  /// zekâ oynar (masa ilgilenmeyen bir oyuncu yüzünden beklemez).
+  late final TurnClock _turn = TurnClock(() {
+    if (mounted) setState(() {});
+  });
+
+  void _armTurn() {
+    if (_match != null && mounted && !_ended && !s.over && !_busy && _isLocal(s.turn) && s.turn == me && !_summary) {
+      if (!_turn.running) _turn.start(_turnTimeout);
+    } else {
+      _turn.stop();
+    }
+  }
+
+  void _turnTimeout() {
+    if (!mounted || _ended || s.over || _busy || !_isLocal(s.turn) || s.turn != me) return;
+    final legal = rules.legalActions(s);
+    if (legal.isEmpty) return;
+    var a = ais[me].choose(s);
+    if (!legal.contains(a)) a = legal.first;
+    _human(a, auto: true);
+  }
+
+  /// Üst satırdaki süre: çevrimiçi maçta sıra bendeyse kalan sıra süresi.
+  Widget _clockTag() => _turn.running
+      ? StudioTag(icon: Icons.hourglass_bottom_rounded, text: netTurnLeft(ctx.lang, _turn.left))
+      : StudioTag(icon: Icons.timer_outlined, text: '${_seconds ~/ 60}:${(_seconds % 60).toString().padLeft(2, '0')}');
+
   /// Sırayla oynamada el, telefon elden ele geçene kadar kapalı tutulur.
   bool _cover = false;
   int _shown = 0;
@@ -115,7 +145,10 @@ class _TableViewState extends State<TableHandView> {
     while (mounted && !_ended) {
       final i = _inbox.indexWhere((e) => e.$1 == seat);
       if (i >= 0) return int.tryParse(_inbox.removeAt(i).$2);
-      if (_isAi(seat)) return null;
+      // Bot/kopan koltuğu yalnızca ev sahibi oynar; diğer cihazlar onun
+      // hamlesini bekler. (Eskiden burada hemen dönülüyordu: ev sahibi olmayan
+      // cihaz bot sırasında beklemeden döngüye girip donuyordu.)
+      if (_isAi(seat) && (_match?.isHost ?? true)) return null;
       _wake = Completer<void>();
       await Future.any([_wake!.future, Future<void>.delayed(const Duration(seconds: 2))]);
     }
@@ -170,6 +203,7 @@ class _TableViewState extends State<TableHandView> {
     KartAutoPilot.on.removeListener(_onPilot);
     _timer?.cancel();
     _sub?.cancel();
+    _turn.dispose();
     super.dispose();
   }
 
@@ -205,9 +239,11 @@ class _TableViewState extends State<TableHandView> {
     _busy = false;
     _persist();
     if (s.over) {
+      _turn.stop();
       _end();
     } else {
       setState(_maybeCover);
+      _armTurn();
     }
   }
 
@@ -229,13 +265,14 @@ class _TableViewState extends State<TableHandView> {
     }
   }
 
-  void _human(TAction a) {
+  void _human(TAction a, {bool auto = false}) {
     if (_ended || _busy || !_isLocal(s.turn) || s.over || _cover) return;
     final legal = rules.legalActions(s);
     if (!legal.contains(a)) {
       ctx.sfx(Sfx.error);
       return;
     }
+    _turn.stop(byPlayer: !auto);
     unawaited(_match?.send('${legal.indexOf(a)}'));
     _undo.add(s.serialize());
     final who = s.turn;
@@ -604,10 +641,7 @@ class _TableViewState extends State<TableHandView> {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis)),
             const SizedBox(width: 8),
-            StudioTag(
-              icon: Icons.timer_outlined,
-              text: '${_seconds ~/ 60}:${(_seconds % 60).toString().padLeft(2, '0')}',
-            ),
+            _clockTag(),
           ]),
         ),
         if (status.isNotEmpty)

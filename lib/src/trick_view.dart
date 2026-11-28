@@ -5,6 +5,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:studio_core/app/game_api.dart';
 import 'package:studio_core/app/services/audio.dart';
+import 'package:studio_core/app/turn_clock.dart';
+import 'package:studio_core/core/net_texts.dart';
 import 'package:studio_core/core/game_rules.dart';
 import 'package:studio_core/core/rng.dart';
 import 'package:studio_core/core/strings.dart';
@@ -106,11 +108,49 @@ class _TrickViewState extends State<TrickHandView> {
 
   bool get _myTurn => _isLocal(s.turn) && s.turn == me && !_cover;
 
+  /// Çevrimiçi maçta sıra süresi: dolunca bu cihazın oyuncusu adına yapay zekâ oynar.
+  late final TurnClock _turn = TurnClock(() {
+    if (mounted) setState(() {});
+  });
+
+  void _armTurn() {
+    if (_match != null && mounted && !_ended && !_busy && s.phase != TrickPhase.over && _myTurn) {
+      if (!_turn.running) _turn.start(_turnTimeout);
+    } else {
+      _turn.stop();
+    }
+  }
+
+  void _turnTimeout() {
+    if (!mounted || _ended || _busy || !_myTurn || s.phase == TrickPhase.over) return;
+    final seat = s.turn;
+    if (s.phase == TrickPhase.bidding) {
+      final legal = rules.legalBids(s, seat);
+      if (legal.isEmpty) return;
+      var b = ais[seat].bid(s, seat);
+      if (!legal.contains(b)) b = legal.first;
+      _humanBid(b, auto: true);
+      return;
+    }
+    final act = ais[seat].action(s, seat);
+    if (act != null && rules.playActions(s, seat).contains(act)) {
+      _humanAction(act, auto: true);
+      return;
+    }
+    final legal = rules.legalPlays(s, seat);
+    if (legal.isEmpty) return;
+    var c = ais[seat].play(s, seat);
+    if (!legal.contains(c)) c = legal.first;
+    _humanPlay(c, auto: true);
+  }
+
   Future<String?> _remote(int seat) async {
     while (mounted && !_ended) {
       final i = _inbox.indexWhere((e) => e.$1 == seat);
       if (i >= 0) return _inbox.removeAt(i).$2;
-      if (_isAi(seat)) return null;
+      // Bot/kopan koltuğu yalnızca ev sahibi oynar; diğer cihazlar bekler
+      // (eskiden beklemeden dönülüyor, ev sahibi olmayan cihaz donuyordu).
+      if (_isAi(seat) && (_match?.isHost ?? true)) return null;
       _wake = Completer<void>();
       await Future.any([_wake!.future, Future<void>.delayed(const Duration(seconds: 2))]);
     }
@@ -169,6 +209,7 @@ class _TrickViewState extends State<TrickHandView> {
     KartAutoPilot.on.removeListener(_onPilot);
     _timer?.cancel();
     _sub?.cancel();
+    _turn.dispose();
     super.dispose();
   }
 
@@ -214,10 +255,12 @@ class _TrickViewState extends State<TrickHandView> {
     _busy = false;
     _persist();
     if (s.phase == TrickPhase.over) {
+      _turn.stop();
       _end();
     } else {
       setState(_maybeCover);
       _autoLast();
+      _armTurn();
     }
   }
 
@@ -292,7 +335,7 @@ class _TrickViewState extends State<TrickHandView> {
     }
   }
 
-  Future<void> _humanPlay(KCard c) async {
+  Future<void> _humanPlay(KCard c, {bool auto = false}) async {
     if (_ended || _busy || !_myTurn || s.phase != TrickPhase.play) return;
     final seat = s.turn;
     final legal = rules.legalPlays(s, seat);
@@ -300,6 +343,7 @@ class _TrickViewState extends State<TrickHandView> {
       ctx.sfx(Sfx.error);
       return;
     }
+    _turn.stop(byPlayer: !auto);
     unawaited(_match?.send('c:${legal.indexOf(c)}'));
     _undo.add(s.serialize());
     _hintCard = null;
@@ -314,16 +358,19 @@ class _TrickViewState extends State<TrickHandView> {
 
 
   /// Kartsız hamle (ör. 29'da "koz açtır").
-  void _humanAction(int a) {
+  void _humanAction(int a, {bool auto = false}) {
     if (_ended || _busy || !_myTurn || s.phase != TrickPhase.play) return;
     final seat = s.turn;
     if (!rules.playActions(s, seat).contains(a)) return;
+    _turn.stop(byPlayer: !auto);
     unawaited(_match?.send('a:$a'));
     _undo.add(s.serialize());
     rules.applyPlayAction(s, seat, a);
     ctx.sfx(Sfx.tap);
     setState(() {});
     _persist();
+    // Eylemden sonra sıra başkasına geçtiyse (ya da hâlâ bendeyse) ilerle.
+    _advance();
   }
 
   /// Kart geçirme: eldeki karta dokunarak seç.
@@ -334,9 +381,10 @@ class _TrickViewState extends State<TrickHandView> {
     _humanBid(c);
   }
 
-  void _humanBid(int bid) {
+  void _humanBid(int bid, {bool auto = false}) {
     if (_ended || _busy || !_myTurn || s.phase != TrickPhase.bidding) return;
     final seat = s.turn;
+    _turn.stop(byPlayer: !auto);
     unawaited(_match?.send('b:$bid'));
     _undo.add(s.serialize());
     rules.applyBid(s, seat, bid);
@@ -745,10 +793,12 @@ class _TrickViewState extends State<TrickHandView> {
                 child: TrumpBadge(suit: s.trump, label: Strings.tx(ctx.lang, 'Koz', 'Trump')),
               ),
             const SizedBox(width: 8),
-            StudioTag(
-              icon: Icons.timer_outlined,
-              text: '${_seconds ~/ 60}:${(_seconds % 60).toString().padLeft(2, '0')}',
-            ),
+            _turn.running
+                ? StudioTag(icon: Icons.hourglass_bottom_rounded, text: netTurnLeft(ctx.lang, _turn.left))
+                : StudioTag(
+                    icon: Icons.timer_outlined,
+                    text: '${_seconds ~/ 60}:${(_seconds % 60).toString().padLeft(2, '0')}',
+                  ),
           ]),
         ),
         if (status.isNotEmpty || rules.partnerships)
