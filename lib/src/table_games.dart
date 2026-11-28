@@ -63,8 +63,10 @@ class PistiRules extends TableRules {
     final top = table.isEmpty ? null : table.last;
     final takes = top != null && (rankOf(top) == rankOf(c) || rankOf(c) == 11);
     if (takes) {
-      if (table.length == 1) {
-        s.scores[seat] += rankOf(c) == 11 && rankOf(top) == 11 ? 20 : 10;
+      // Pişti: tek kartı aynı değerle almak (vale ile valeyi alan 20).
+      // Valeyle tek kartı almak pişti sayılmaz.
+      if (table.length == 1 && rankOf(top) == rankOf(c)) {
+        s.scores[seat] += rankOf(c) == 11 ? 20 : 10;
         s.vars[1 + seat]++;
       }
       s.captured[seat]
@@ -90,6 +92,13 @@ class PistiRules extends TableRules {
         s.over = true;
       }
     }
+  }
+
+  @override
+  String? moveBanner(TableState before, TableState after, int seat, String lang) {
+    if (after.vars[1 + seat] <= before.vars[1 + seat]) return null;
+    final jack = after.last != null && after.last!.cards.isNotEmpty && rankOf(after.last!.cards.first) == 11;
+    return jack ? Strings.tx(lang, 'Vale Piştisi! +20', 'Jack Pişti! +20') : Strings.tx(lang, 'Pişti! +10', 'Pişti! +10');
   }
 
   int cardPoints(KCard c) {
