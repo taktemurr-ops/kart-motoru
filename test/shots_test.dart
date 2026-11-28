@@ -113,6 +113,7 @@ void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
     await _fonts();
+    debugCardFontFamily = 'Roboto';
   });
 
   final cases = [

@@ -1,1 +1,1 @@
-oyun-batak,oyun-king,oyun-pisti
+oyun-batak,oyun-king,oyun-hearts,oyun-spades,oyun-kontrat-bric,oyun-skat,oyun-belot,oyun-batak-cesit-esli

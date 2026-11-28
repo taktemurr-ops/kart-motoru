@@ -446,7 +446,7 @@ class _TrickViewState extends State<TrickHandView> {
     ];
   }
 
-  Widget _opponent(int seat, {required bool side}) {
+  Widget _opponent(int seat, {required bool side, bool wide = false}) {
     final active = s.turn == seat && s.phase != TrickPhase.over && _pending == null;
     return TableSeat(
       name: _seatName(seat),
@@ -459,7 +459,7 @@ class _TrickViewState extends State<TrickHandView> {
       partner: _isPartner(seat),
       dealer: s.dealer == seat,
       side: side,
-      compact: side,
+      compact: side && !wide,
       // Açık el (Null Ouvert): kartlar herkese görünür.
       extra: rules.openHand(s, seat)
           ? ConstrainedBox(
@@ -490,6 +490,36 @@ class _TrickViewState extends State<TrickHandView> {
         height: w * 1.4,
         child: CustomPaint(painter: _CardP(c, up, _style, dim, hl)),
       );
+
+  /// İhale düğmesi: kısa teklifler (sayılar) kare çip, uzunlar hap.
+  Widget _bidChip(int b, String lab) {
+    if (lab.length > 3) return StudioChoice(hinted: _hintBid == b, onPressed: () => _humanBid(b), label: lab);
+    final look = StudioLook.of(context);
+    final hinted = _hintBid == b;
+    return Semantics(
+      button: true,
+      label: lab,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => _humanBid(b),
+          child: Ink(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              gradient: hinted
+                  ? const LinearGradient(colors: [Color(0xFFFFE08A), Color(0xFFFFC14A)])
+                  : LinearGradient(colors: [Color.lerp(look.card, Colors.white, 0.1)!, Color.lerp(look.card, look.base, 0.35)!]),
+              border: Border.all(color: hinted ? StudioLook.gold : look.accent.withValues(alpha: 0.6), width: 1.2),
+            ),
+            child: Center(child: BidChipLabel(lab, hinted: hinted)),
+          ),
+        ),
+      ),
+    );
+  }
 
   /// Ortadaki el: her kart oynayanın tarafına doğru, hafif dönük; kart
   /// oynayanın yerinden kayarak gelir, el bitince kazanana doğru toplanır.
@@ -623,7 +653,10 @@ class _TrickViewState extends State<TrickHandView> {
                         ),
                       ]),
                       if (rules.hasBidding)
-                        c(s.bids[p] == null ? '–' : (s.declarer == p ? '★ ' : '') + rules.bidLabel(s.bids[p]!, lang), cell),
+                        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          if (s.declarer == p) const Icon(Icons.gavel_rounded, size: 15, color: Color(0xFFF2D38A)),
+                          c(s.bids[p] == null ? '–' : rules.bidLabel(s.bids[p]!, lang), cell),
+                        ]),
                       c('${s.tricks[p]}', cell),
                       c('${sc[p]}', cell.copyWith(color: sc[p] < 0 ? const Color(0xFFFF8A80) : kStudioText)),
                     ],
@@ -684,10 +717,10 @@ class _TrickViewState extends State<TrickHandView> {
           ]),
         ),
         if (status.isNotEmpty)
-          Text(status,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: kStudioTextDim, fontSize: 12.5, fontWeight: FontWeight.w700)),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: StudioTag(icon: rules.hasBidding ? Icons.gavel_rounded : Icons.flag_rounded, text: status),
+          ),
         Expanded(
           child: Stack(children: [
             for (var k = 1; k < s.seats; k++)
@@ -696,8 +729,9 @@ class _TrickViewState extends State<TrickHandView> {
                 final a = _seatAlign(seat);
                 final side = a.x.abs() > 0.6 && a.y.abs() < 0.6;
                 return Align(
-                  alignment: a,
-                  child: Padding(padding: const EdgeInsets.all(4), child: _opponent(seat, side: side)),
+                  // Geniş ekranda yan koltuklar masaya yaklaşır.
+                  alignment: wide && side ? Alignment(a.x * 0.78, a.y) : a,
+                  child: Padding(padding: const EdgeInsets.all(4), child: _opponent(seat, side: side, wide: wide)),
                 );
               }(),
             Center(
@@ -709,17 +743,17 @@ class _TrickViewState extends State<TrickHandView> {
             if (_showLast && _lastTrick.isNotEmpty) Center(child: _lastTrickPanel(tw)),
             if (s.phase == TrickPhase.bidding && _myTurn && !_busy)
               Align(
-                alignment: const Alignment(0, 0.75),
+                alignment: Alignment.bottomCenter,
                 child: StudioBoardPanel(
-                  margin: const EdgeInsets.all(10),
-                  padding: const EdgeInsets.all(12),
+                  margin: const EdgeInsets.fromLTRB(10, 10, 10, 4),
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
                   // Çok sayıda teklif kısa ekrana sığmazsa panel kaydırılır.
                   child: SingleChildScrollView(
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                       Text(rules.bidPrompt(s, ctx.lang),
                           textAlign: TextAlign.center,
-                          style: const TextStyle(color: kStudioText, fontSize: 17, fontWeight: FontWeight.w900)),
-                      const SizedBox(height: 8),
+                          style: const TextStyle(color: kStudioText, fontSize: 16, fontWeight: FontWeight.w900)),
+                      const SizedBox(height: 6),
                       Wrap(spacing: 6, runSpacing: 6, alignment: WrapAlignment.center, children: [
                         for (final b in rules.legalBids(s, s.turn))
                           () {
@@ -749,7 +783,7 @@ class _TrickViewState extends State<TrickHandView> {
                                 ),
                               );
                             }
-                            return StudioChoice(hinted: _hintBid == b, onPressed: () => _humanBid(b), label: lab);
+                            return _bidChip(b, lab);
                           }(),
                       ]),
                     ]),
@@ -788,7 +822,7 @@ class _TrickViewState extends State<TrickHandView> {
             height: cw * 1.4 + 18,
             child: LayoutBuilder(builder: (context, c2) {
               final n = s.hands[me].length;
-              final step = n <= 1 ? 0.0 : math.min(cw * 0.9, (c2.maxWidth - cw - 12) / (n - 1));
+              final step = n <= 1 ? 0.0 : math.min(cw * 0.9, (c2.maxWidth - cw - 28) / (n - 1));
               final total = cw + step * math.max(0, n - 1);
               final left0 = (c2.maxWidth - total) / 2;
               final spread = math.min(0.2, n * 0.016);

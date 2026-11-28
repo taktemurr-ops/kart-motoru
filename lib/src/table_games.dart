@@ -63,8 +63,10 @@ class PistiRules extends TableRules {
     final top = table.isEmpty ? null : table.last;
     final takes = top != null && (rankOf(top) == rankOf(c) || rankOf(c) == 11);
     if (takes) {
-      if (table.length == 1) {
-        s.scores[seat] += rankOf(c) == 11 && rankOf(top) == 11 ? 20 : 10;
+      // Pişti: tek kartı aynı değerle almak (vale ile valeyi alan 20).
+      // Valeyle tek kartı almak pişti sayılmaz.
+      if (table.length == 1 && rankOf(top) == rankOf(c)) {
+        s.scores[seat] += rankOf(c) == 11 ? 20 : 10;
         s.vars[1 + seat]++;
       }
       s.captured[seat]

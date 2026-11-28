@@ -168,12 +168,16 @@ void paintSuit(Canvas c, int suit, Rect r, Color color, {bool spanish = false}) 
 
 final _textCache = <String, TextPainter>{};
 
+/// Kart yazılarının yazı tipi (null: platformun varsayılanı). Yalnız ekran
+/// görüntüsü testlerinde gerçek yazı tipini seçmek için.
+String? debugCardFontFamily;
+
 TextPainter _label(String s, double size, Color color, {FontWeight w = FontWeight.w800}) {
   final key = '$s|${size.toStringAsFixed(1)}|${color.toARGB32()}|${w.value}';
   return _textCache.putIfAbsent(key, () {
     if (_textCache.length > 600) _textCache.clear();
     return TextPainter(
-      text: TextSpan(text: s, style: TextStyle(fontSize: size, fontWeight: w, color: color, height: 1.0)),
+      text: TextSpan(text: s, style: TextStyle(fontFamily: debugCardFontFamily, fontSize: size, fontWeight: w, color: color, height: 1.0)),
       textDirection: TextDirection.ltr,
     )..layout();
   });

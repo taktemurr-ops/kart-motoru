@@ -317,6 +317,18 @@ class SeatNameTag extends StatelessWidget {
   }
 }
 
+/// İhale çipinin yazısı (ipucu verilen çipte koyu yazı).
+class BidChipLabel extends StatelessWidget {
+  final String text;
+  final bool hinted;
+  const BidChipLabel(this.text, {super.key, this.hinted = false});
+
+  @override
+  Widget build(BuildContext context) => Text(text,
+      style: TextStyle(
+          color: hinted ? const Color(0xFF2A1E05) : Colors.white, fontSize: 17, fontWeight: FontWeight.w900, height: 1));
+}
+
 /// Dağıtan oyuncunun altın jetonu ("D").
 class DealerCoin extends StatelessWidget {
   final String lang;
