@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kart_motoru/kart_motoru.dart';
+import 'package:studio_core/core/level_plan.dart';
 import 'package:studio_core/core/rng.dart';
 
 KCard c(int rank, int suit, [int deck = 0]) => makeCard(rank, suit, deck);
@@ -215,6 +216,14 @@ void main() {
     }
     for (final x in buildTarotDeck()) {
       expect(isTarotSpecial(x), rankOf(x) != rankOf(x) || x >= kTarotKnight);
+    }
+  });
+
+  test('Blöf: ilk bölümler üretilir (güçlü bot kolay botları yenebilir)', () {
+    final rules = TableGameRules(gameId: 'oyun-blof', rulesFor: (_) => const CheatRules());
+    final planner = LevelPlanner(gameId: rules.gameId, optionalMechanics: const []);
+    for (final lv in [1, 2, 3, 5, 10]) {
+      expect(rules.build(planner.spec(lv)).validation.ok, isTrue, reason: 'bölüm $lv');
     }
   });
 }
