@@ -12,7 +12,8 @@ import 'tile_painter.dart';
 /// (herkes art arda pas) en az noktası olan kazanır.
 ///
 /// piles: 0 yığın (kapalı), 1 sıra (soldan sağa; ters duranlar +100).
-/// vars: 0 sol uç, 1 sağ uç, 2 art arda pas.
+/// vars: 0 sol uç, 1 sağ uç, 2 art arda pas, 3 ilk konması gereken çift + 1
+/// (en büyük çifti olan başlar ve o çifti koyar).
 class DominoRules extends TableRules {
   final int players;
 
@@ -68,17 +69,23 @@ class DominoRules extends TableRules {
     // En büyük çifti olan başlar; yoksa dağıtanın solundaki.
     var starter = (dealer + 1) % seats;
     var bestDouble = -1;
+    KCard? lead;
     for (var p = 0; p < seats; p++) {
       for (final t in hands[p]) {
         if (dominoA(t) == dominoB(t) && dominoA(t) > bestDouble) {
           bestDouble = dominoA(t);
           starter = p;
+          lead = t;
         }
       }
     }
-    if (opener >= 0 && opener < seats) starter = opener;
+    if (opener >= 0 && opener < seats) {
+      starter = opener;
+      lead = null;
+    }
     final s = TableState(seats: seats, hands: hands, piles: [deck, []], turn: starter);
     s.vars[0] = s.vars[1] = -1;
+    if (lead != null) s.vars[3] = lead + 1;
     return s;
   }
 
@@ -90,6 +97,8 @@ class DominoRules extends TableRules {
     final h = s.hands[s.turn];
     final out = <TAction>[];
     final l = s.vars[0], r = s.vars[1];
+    // İlk el: en büyük çifti olan onu koyarak açar.
+    if (s.piles[1].isEmpty && s.vars[3] > 0 && h.contains(s.vars[3] - 1)) return [TAction(0, [s.vars[3] - 1], 1)];
     for (final t in h) {
       final a = dominoA(t), b = dominoB(t);
       if (s.piles[1].isEmpty) {
