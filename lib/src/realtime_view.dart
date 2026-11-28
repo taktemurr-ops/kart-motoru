@@ -324,7 +324,7 @@ class _RealtimeViewState extends State<RealtimeView> {
     final top = s.center.length > 3 ? s.center.sublist(s.center.length - 3) : s.center;
     return Column(children: [
       _scoreBar(),
-      _badge('$_rival · 🂠 ${s.stacks[1].length}', active: s.turn == 1),
+      _badge('$_rival · ${s.stacks[1].length}', active: s.turn == 1),
       Expanded(
         child: Center(
           child: SizedBox(
@@ -337,7 +337,7 @@ class _RealtimeViewState extends State<RealtimeView> {
           ),
         ),
       ),
-      _badge('$_you · 🂠 ${s.stacks[0].length}', active: s.turn == 0),
+      _badge('$_you · ${s.stacks[0].length}', active: s.turn == 0),
       Padding(
         padding: const EdgeInsets.all(12),
         child: AnimatedContainer(
@@ -397,7 +397,7 @@ class _RealtimeViewState extends State<RealtimeView> {
           }),
       ]),
       const SizedBox(height: 6),
-      _badge('$_you · 🂠 ${s.draws[0].length}'),
+      _badge('$_you · ${s.draws[0].length}'),
       const SizedBox(height: 10),
     ]);
   }

@@ -1,1 +1,1 @@
-oyun-hearts,oyun-kontrat-bric,oyun-pisti,oyun-konken,oyun-durak,oyun-klondike-solitaire,oyun-batak
+oyun-konken,oyun-durak,oyun-bric-benzeri-whist,oyun-oh-hell,oyun-briscola,oyun-sueca,oyun-euchre,oyun-klaverjas,oyun-jass,oyun-pinokl,oyun-koyun-basi,oyun-tarneeb,oyun-baloot,oyun-hokm,oyun-yirmi-dokuz,oyun-bezik,oyun-tarok,oyun-doppelkopf

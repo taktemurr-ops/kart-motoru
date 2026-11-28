@@ -366,6 +366,29 @@ class SuitText extends StatelessWidget {
   }
 }
 
+/// Masa üstü bilgi hapı (renk simgeleri çizilir).
+class SuitTag extends StatelessWidget {
+  final String text;
+  final IconData? icon;
+  const SuitTag({super.key, required this.text, this.icon});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          color: Colors.black.withValues(alpha: 0.32),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (icon != null) ...[Icon(icon, size: 16, color: kStudioText), const SizedBox(width: 4)],
+          Flexible(
+            child: SuitText(text, style: const TextStyle(color: kStudioText, fontWeight: FontWeight.w800, fontSize: 13)),
+          ),
+        ]),
+      );
+}
+
 /// İhale çipinin yazısı (ipucu verilen çipte koyu yazı).
 class BidChipLabel extends StatelessWidget {
   final String text;

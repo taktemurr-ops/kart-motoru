@@ -256,7 +256,7 @@ class OldMaidRules extends TableRules {
   }
 
   @override
-  String actionLabel(TAction a, String lang) => '🂠 ${a.target + 1}';
+  String actionLabel(TAction a, String lang) => Strings.tx(lang, 'Kart ${a.target + 1}', 'Card ${a.target + 1}');
 
   void _settle(TableState s) {
     for (var p = 0; p < 3; p++) {

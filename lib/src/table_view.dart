@@ -321,6 +321,42 @@ class _TableViewState extends State<TableHandView> {
     );
   }
 
+  Widget _twoRowHand(double w, double h, List<TAction> legal, Set<KCard> playable) {
+    final cards = s.hands[me];
+    final k = cards.length;
+    final perRow = (k + 1) ~/ 2;
+    final ts = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6);
+    final cw = math.min(70.0, math.min(w / (perRow * 0.62 + 0.7), h * 0.1 / ts));
+    Widget row(int from, int to) => SizedBox(
+          height: cw * 1.4 + 10,
+          child: LayoutBuilder(builder: (context, c2) {
+            final n = to - from;
+            final step = n <= 1 ? 0.0 : math.min(cw * 0.92, (c2.maxWidth - cw - 16) / (n - 1));
+            final left0 = (c2.maxWidth - (cw + step * math.max(0, n - 1))) / 2;
+            return Stack(clipBehavior: Clip.none, children: [
+              for (var i = from; i < to; i++)
+                () {
+                  final c = cards[i];
+                  final ok = playable.contains(c) || legal.any((a) => a.cards.contains(c));
+                  final sel = _selected.contains(c);
+                  final hl = _hint != null && _hint!.cards.contains(c);
+                  return AnimatedPositioned(
+                    key: ValueKey(c),
+                    duration: const Duration(milliseconds: 180),
+                    left: left0 + step * (i - from),
+                    top: sel ? 0 : 8,
+                    child: GestureDetector(
+                      onTap: () => _tapCard(c),
+                      child: _card(c, cw, dim: s.turn == me && legal.isNotEmpty && !ok, hl: hl || sel),
+                    ),
+                  );
+                }(),
+            ]);
+          }),
+        );
+    return Column(mainAxisSize: MainAxisSize.min, children: [row(0, perRow), row(perRow, k)]);
+  }
+
   Widget _cardTable(double pw) {
     final n = s.seats;
     final piles = Wrap(spacing: 14, runSpacing: 10, alignment: WrapAlignment.center, children: [
@@ -493,9 +529,11 @@ class _TableViewState extends State<TableHandView> {
           ]),
         ),
         if (status.isNotEmpty)
-          Text(status,
-              style: const TextStyle(color: kStudioTextDim, fontSize: 12.5, fontWeight: FontWeight.w600),
-              textAlign: TextAlign.center),
+          rules.tileStyle == kTileCard
+              ? SuitTag(icon: Icons.flag_rounded, text: status)
+              : Text(status,
+                  style: const TextStyle(color: kStudioTextDim, fontSize: 12.5, fontWeight: FontWeight.w600),
+                  textAlign: TextAlign.center),
         if (rules.tileStyle != kTileCard) ...[
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
@@ -544,6 +582,9 @@ class _TableViewState extends State<TableHandView> {
           )
         else if (rules.tileStyle != kTileCard && s.hands[me].length > 11)
           _rack(s, me, w, h, legal, playable)
+        else if (s.hands[me].length > 11)
+          // Remi elleri (13–15 kart): piyasadaki remi masaları gibi iki sıra.
+          _twoRowHand(w, h, legal, playable)
         else
         SizedBox(
           height: cw * rules.tileAspect + 18,

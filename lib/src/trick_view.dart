@@ -748,7 +748,7 @@ class _TrickViewState extends State<TrickHandView> {
           Padding(
             padding: const EdgeInsets.only(bottom: 2),
             child: Wrap(spacing: 6, runSpacing: 4, alignment: WrapAlignment.center, children: [
-              if (status.isNotEmpty) StudioTag(icon: rules.hasBidding ? Icons.gavel_rounded : Icons.flag_rounded, text: status),
+              if (status.isNotEmpty) SuitTag(icon: s.declarer >= 0 ? Icons.gavel_rounded : Icons.flag_rounded, text: status),
               // Eşli oyunlarda takımların aldığı el.
               if (rules.partnerships && s.seats == 4)
                 StudioTag(
