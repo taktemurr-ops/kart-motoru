@@ -927,16 +927,6 @@ extension _OkeyTable on _TableViewState {
     );
   }
 
-  Widget _okInfo(String text) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.45),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: Colors.white24),
-        ),
-        child: Text(text, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13)),
-      );
-
   Widget _okActions(List<TAction> legal) {
     final o = _o101;
     final items = <Widget>[];
