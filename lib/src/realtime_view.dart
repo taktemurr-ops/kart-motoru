@@ -26,6 +26,11 @@ class RealtimeView extends StatefulWidget {
   final PlayContext ctx;
   const RealtimeView({super.key, required this.ctx});
 
+  /// Testler: bu cihazın oyuncusunu yapay zekâ oynar (ev sahibinde koltuk
+  /// yapay zekâya verilir; misafir girdi göndermez, ev sahibi onun yerine oynar).
+  @visibleForTesting
+  static bool autopilot = false;
+
   @override
   State<RealtimeView> createState() => _RealtimeViewState();
 }
@@ -45,7 +50,8 @@ class _RealtimeViewState extends State<RealtimeView> {
   NetSync? _sync;
   final NetNotes _notes = NetNotes();
   StreamSubscription<(int, String)>? _sub;
-  final Stopwatch _clock = Stopwatch()..start();
+  /// Geçen süre: 50 ms'lik tiklerle sayılır (sahte zamanlı testlerde de ilerler).
+  int _clockMs = 0;
   int _me = 0;
   String _lastKey = '';
   bool _overSent = false;
@@ -55,7 +61,7 @@ class _RealtimeViewState extends State<RealtimeView> {
 
   PlayContext get ctx => widget.ctx;
   bool get _online => _sync != null;
-  int get _now => _clock.elapsedMilliseconds;
+  int get _now => _clockMs;
 
   RealtimeLink? get _rt {
     final Object? l = ctx.match;
@@ -72,6 +78,7 @@ class _RealtimeViewState extends State<RealtimeView> {
     if (m != null) _startOnline(m);
     _timer = Timer.periodic(const Duration(milliseconds: 50), (_) {
       if (!mounted || _ended) return;
+      _clockMs += 50;
       final sync = _sync;
       if (sync != null) {
         _onlineTick(sync);
@@ -129,7 +136,7 @@ class _RealtimeViewState extends State<RealtimeView> {
     }
     if (s.isHost) {
       for (var p = 0; p < g.seats; p++) {
-        g.ai[p] = !s.live(p, now);
+        g.ai[p] = !s.live(p, now) || (RealtimeView.autopilot && p == _me);
       }
       for (final (seat, a) in s.takeActions()) {
         g.act(seat, a);
@@ -141,7 +148,7 @@ class _RealtimeViewState extends State<RealtimeView> {
       s.publish(g.time, encodeNums(enc), now, changed: key != _lastKey, force: force);
       if (force) _overSent = true;
       _lastKey = key;
-    } else {
+    } else if (!RealtimeView.autopilot) {
       s.pump(now);
     }
     if (_flash > 0) _flash -= 50;
