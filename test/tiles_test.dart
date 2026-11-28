@@ -167,7 +167,9 @@ void main() {
     // ignore: avoid_print
     print('101: $n el, açan oyuncu $opened, bitirilen el $out');
     expect(opened, greaterThan(n));
-    // Deste yalnızca 20 taş: ellerin bir kısmı deste bitince sona erer.
-    expect(out * 8, greaterThanOrEqualTo(n));
+    // Deste yalnızca 20 taş ve atık taş ancak hemen kullanılacaksa alınır
+    // (pagat.com): ellerin çoğu deste bitince sona erer, yine de bitirilen
+    // eller olur.
+    expect(out, greaterThan(0));
   }, timeout: const Timeout(Duration(minutes: 8)));
 }
