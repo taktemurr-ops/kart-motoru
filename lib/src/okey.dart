@@ -130,8 +130,9 @@ int okeyPairCount(List<int> meanings) {
 }
 
 /// Tek bir grubun (set ya da seri) değeri; geçersizse -1. Jokerler temsil
-/// ettikleri sayıyla sayılır.
-int okeyGroupValue(List<int> meanings) {
+/// ettikleri sayıyla sayılır. [wrap]: 1, 13'ün ardından gelebilir (12-13-1;
+/// Okey'de geçerli, 101 Okey'de geçersiz — pagat.com/rummy/okey101.html).
+int okeyGroupValue(List<int> meanings, {bool wrap = true}) {
   if (meanings.length < 3) return -1;
   final nat = meanings.where((m) => m >= 0).toList();
   final w = meanings.length - nat.length;
@@ -144,7 +145,7 @@ int okeyGroupValue(List<int> meanings) {
   if (nat.map((m) => m ~/ 13).toSet().length != 1) return -1;
   final len = meanings.length;
   // Doğal taşların konumları; 1 hem 0 hem 13 olabilir.
-  for (final hiAce in [false, true]) {
+  for (final hiAce in [false, if (wrap) true]) {
     final pos = [for (final m in nat) (m % 13 == 0 && hiAce) ? 13 : m % 13]..sort();
     if (pos.toSet().length != pos.length) continue;
     final span = pos.last - pos.first + 1;
@@ -640,7 +641,12 @@ class OkeyRules extends TableRules {
 /// 4..7 koltukların son attığı taş + 1, 8 atıktan alınıp kullanılması
 /// gereken taş + 1, 9 bu turda açanlar (bit), 10..13 oyun içi ceza sayısı.
 class Okey101Rules extends OkeyRules {
-  const Okey101Rules({super.players = 4, super.partners = false, super.skill = 10});
+  /// 1, 13'ün ardından gelebilir mi (12-13-1). 101'de hayır (pagat, okey-gg);
+  /// yalnız ıstaka dizme yardımcısı Okey için açar.
+  final bool wrap;
+  const Okey101Rules({super.players = 4, super.partners = false, super.skill = 10, this.wrap = false});
+
+  int groupValue(TableState s, List<KCard> g) => okeyGroupValue(meanings(s, g), wrap: wrap);
 
   static const kMeldOwner = 9000;
   static const _mustVar = 8, _nowVar = 9, _penVar = 10;
@@ -756,7 +762,7 @@ class Okey101Rules extends OkeyRules {
     }
     for (var c = 0; c < 4; c++) {
       for (var st = 0; st <= 11; st++) {
-        for (var e = st + 2; e <= 13; e++) {
+        for (var e = st + 2; e <= (wrap ? 13 : 12); e++) {
           if (st == 0 && e == 13) continue;
           final g = <KCard>[];
           var wu = 0, nat = 0;
@@ -775,13 +781,13 @@ class Okey101Rules extends OkeyRules {
         }
       }
     }
-    return out.where((g) => okeyGroupValue(meanings(s, g)) > 0).toList();
+    return out.where((g) => groupValue(s, g) > 0).toList();
   }
 
   /// Birbirine değmeyen grupların en değerli seçimi.
   (List<List<KCard>>, int) bestGroups(TableState s, List<KCard> hand) {
     final cands = candidates(s, hand)..sort((a, b) => b.length.compareTo(a.length));
-    final vals = [for (final g in cands) okeyGroupValue(meanings(s, g))];
+    final vals = [for (final g in cands) groupValue(s, g)];
     var best = <List<KCard>>[];
     var bestV = 0;
     final cur = <List<KCard>>[];
@@ -819,7 +825,7 @@ class Okey101Rules extends OkeyRules {
       if (!g.contains(must)) continue;
       final rest = [...h]..removeWhere(g.contains);
       final (gs, v) = bestGroups(s, rest);
-      final total = v + okeyGroupValue(meanings(s, g));
+      final total = v + groupValue(s, g);
       if (total > bestV) {
         bestV = total;
         best = [g, ...gs];
@@ -828,7 +834,9 @@ class Okey101Rules extends OkeyRules {
     return (best, bestV);
   }
 
-  List<List<KCard>> pairsIn(TableState s, List<KCard> hand) {
+  /// Eldeki çiftler: aynı iki taş ya da tek taş + okey. [must] (atıktan
+  /// alınan taş) tek kalırsa okeyle ilk o eşlenir.
+  List<List<KCard>> pairsIn(TableState s, List<KCard> hand, {KCard? must}) {
     final k = kind(s);
     final wild = [for (final t in hand) if (okeyMeaning(t, k) < 0) t];
     final by = <int, List<KCard>>{};
@@ -845,6 +853,7 @@ class Okey101Rules extends OkeyRules {
       if (l.length.isOdd) singles.add(l.last);
     }
     singles.sort((a, b) => value(s, b).compareTo(value(s, a)));
+    if (must != null && singles.remove(must)) singles.insert(0, must);
     for (var i = 0; i < wild.length && i < singles.length; i++) {
       out.add([singles[i], wild[i]]);
     }
@@ -854,7 +863,7 @@ class Okey101Rules extends OkeyRules {
   /// Taş masadaki (çift olmayan) bir pere işlenebilir mi.
   bool canAddToTable(TableState s, KCard t) {
     for (final m in melds(s)) {
-      if (m.length > 2 && okeyGroupValue(meanings(s, [...m, t])) > 0) return true;
+      if (m.length > 2 && groupValue(s, [...m, t]) > 0) return true;
     }
     return false;
   }
@@ -868,13 +877,16 @@ class Okey101Rules extends OkeyRules {
     if (opened(s, p)) {
       if (canAddToTable(s, t)) return true;
       if (pairOpened(s, p)) {
-        final m = okeyMeaning(t, kind(s));
-        return h.length >= 2 && (m < 0 ? h.isNotEmpty : h.any((x) => okeyMeaning(x, kind(s)) == m || okeyMeaning(x, kind(s)) < 0));
+        return pairsIn(s, after, must: t).any((g) => g.contains(t) && g.length < after.length);
       }
       return candidates(s, after).any((g) => g.contains(t) && g.length < after.length);
     }
-    // Açmamış oyuncu atık taşı alamaz (oyunun öğreticisindeki kural).
-    return false;
+    // Açmamış oyuncu atık taşı ancak aynı el onunla açacaksa alır (pagat;
+    // taşın değeri 101'e ya da beş çifte sayılır).
+    final (gs, v) = openPlan(s, after, must: t);
+    if (v >= 101 && gs.fold<int>(0, (a, g) => a + g.length) < after.length) return true;
+    final ps = pairsIn(s, after, must: t);
+    return ps.length >= 5 && ps.length * 2 < after.length && ps.any((g) => g.contains(t));
   }
 
   static const _sep = -1;
@@ -897,14 +909,14 @@ class Okey101Rules extends OkeyRules {
       if (v >= 101 && gs.fold<int>(0, (a, g) => a + g.length) < h.length) {
         out.add(TAction(5, [for (final g in gs) ...[...g, _sep]]));
       }
-      final ps = pairsIn(s, h);
+      final ps = pairsIn(s, h, must: must >= 0 ? must : null);
       if (ps.length >= 5 && ps.length * 2 < h.length && (must < 0 || ps.any((g) => g.contains(must)))) {
         out.add(TAction(6, [for (final g in ps) ...[...g, _sep]]));
       }
     } else {
       final rest = h.length;
       final hh = must >= 0 ? [must, ...h.where((t) => t != must)] : h;
-      for (final g in pairOpened(s, p) ? pairsIn(s, hh) : candidates(s, hh)) {
+      for (final g in pairOpened(s, p) ? pairsIn(s, hh, must: must >= 0 ? must : null) : candidates(s, hh)) {
         if (g.length < rest && (must < 0 || g.contains(must))) out.add(TAction(2, g));
       }
       final ms = melds(s);
@@ -914,7 +926,7 @@ class Okey101Rules extends OkeyRules {
         if (must >= 0 && t != must) continue;
         for (var i = 0; i < ms.length; i++) {
           if (ms[i].length == 2) continue; // çiftlere işlenmez
-          if (okeyGroupValue(meanings(s, [...ms[i], t])) > 0 && seen.add('${okeyMeaning(t, kind(s))}/$i')) out.add(TAction(3, [t], i));
+          if (groupValue(s, [...ms[i], t]) > 0 && seen.add('${okeyMeaning(t, kind(s))}/$i')) out.add(TAction(3, [t], i));
         }
       }
     }
@@ -1041,7 +1053,8 @@ class Okey101Rules extends OkeyRules {
   void _end(TableState s, int winner, bool okeyOut) {
     s.over = true;
     final pairWin = winner >= 0 && pairOpened(s, winner);
-    final elden = winner >= 0 && s.vars.length > _nowVar && (s.vars[_nowVar] >> winner) & 1 == 1;
+    // Elden bitme: aynı turda açıp bitirmek, başka kimse açmamışken (pagat).
+    final elden = winner >= 0 && s.vars.length > _nowVar && (s.vars[_nowVar] >> winner) & 1 == 1 && s.vars[2] == 1 << winner;
     final mult = (okeyOut ? 2 : 1) * (pairWin ? 2 : 1);
     for (var p = 0; p < seats; p++) {
       int pen;
@@ -1155,8 +1168,8 @@ class Okey101Rules extends OkeyRules {
 /// Eli istakada dizmek için gruplara ayırır: [pairs] ise çiftler, değilse
 /// en çok taşı kapsayan per (seri ve grup) seçimi. Dönen: perler ve dışarıda
 /// kalan taşlar (renk ve sayıya göre sıralı, okeyler en sonda).
-(List<List<KCard>>, List<KCard>) okeyArrange(List<KCard> hand, int okeyKind, {bool pairs = false}) {
-  const rules = Okey101Rules();
+(List<List<KCard>>, List<KCard>) okeyArrange(List<KCard> hand, int okeyKind, {bool pairs = false, bool wrap = true}) {
+  final rules = Okey101Rules(wrap: wrap);
   final s = TableState(seats: 1, hands: [<KCard>[]], piles: [<KCard>[]], vars: [0, okeyKind, 0, 0, 0, 0, 0, 0]);
   int m(KCard t) => okeyMeaning(t, okeyKind);
   int order(KCard t) => m(t) < 0 ? 999 : m(t);
@@ -1191,22 +1204,23 @@ class Okey101Rules extends OkeyRules {
   }
 
   go(0, 0);
-  final groups = [for (final g in best) okeyMeldOrder(g, okeyKind)];
+  final groups = [for (final g in best) okeyMeldOrder(g, okeyKind, wrap: wrap)];
   final inGroups = {for (final g in groups) ...g};
   return (groups, sorted(hand.where((t) => !inGroups.contains(t))));
 }
 
 /// Bir perin gösterim sırası: seride sayılar sırayla (okeyler boşluklara),
 /// grupta renk sırasıyla.
-List<KCard> okeyMeldOrder(List<KCard> g, int okeyKind) {
+List<KCard> okeyMeldOrder(List<KCard> g, int okeyKind, {bool wrap = true}) {
   int m(KCard t) => okeyMeaning(t, okeyKind);
   final nat = g.where((t) => m(t) >= 0).toList();
   final wild = g.where((t) => m(t) < 0).toList();
   if (nat.isEmpty) return List.of(g);
   final isSet = nat.every((t) => m(t) % 13 == m(nat.first) % 13) && nat.map((t) => m(t) ~/ 13).toSet().length == nat.length && g.length <= 4;
   if (isSet) return [...nat..sort((a, b) => m(a).compareTo(m(b))), ...wild];
-  // Seri: 1, 12-13'ün yanındaysa sona (14) konur.
-  final hasHigh = nat.any((t) => m(t) % 13 >= 11);
+  // Seri: 1 düşük konumda seriye sığmıyorsa (12-13-1) sona (14) konur.
+  final lowPos = [for (final t in nat) m(t) % 13];
+  final hasHigh = wrap && lowPos.contains(0) && lowPos.reduce(math.max) - lowPos.reduce(math.min) + 1 > g.length;
   int pos(KCard t) => m(t) % 13 == 0 && hasHigh ? 13 : m(t) % 13;
   nat.sort((a, b) => pos(a).compareTo(pos(b)));
   final out = <KCard>[];

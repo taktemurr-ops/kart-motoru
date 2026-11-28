@@ -182,7 +182,7 @@ extension _OkeyTable on _TableViewState {
       _slotCols = cols;
       _slotSeat = me;
       _slots = List<KCard?>.filled(cols * 2, null);
-      _okPlace(okeyArrange(hand, _okKind));
+      _okPlace(okeyArrange(hand, _okKind, wrap: _o101 == null));
       return;
     }
     final have = hand.toSet();
@@ -264,7 +264,7 @@ extension _OkeyTable on _TableViewState {
   void _okArrange(bool pairs) {
     if (_cover) return;
     _set(() {
-      _okPlace(okeyArrange(s.hands[me], _okKind, pairs: pairs));
+      _okPlace(okeyArrange(s.hands[me], _okKind, pairs: pairs, wrap: _o101 == null));
       _fresh = null;
     });
   }
@@ -654,7 +654,7 @@ extension _OkeyTable on _TableViewState {
           final col = owner < 0 ? Colors.white54 : _seatInk[_rel(owner) % 4];
           final add = sel == null ? null : _okFind(legal, 3, [sel], target: i);
           final hinted = _hint != null && _hint!.kind == 3 && _hint!.target == i;
-          final tiles = ms[i].length == 2 ? ms[i] : okeyMeldOrder(ms[i], _okKind);
+          final tiles = ms[i].length == 2 ? ms[i] : okeyMeldOrder(ms[i], _okKind, wrap: _o101 == null);
           Widget box(bool over) => AnimatedContainer(
                 duration: const Duration(milliseconds: 180),
                 padding: const EdgeInsets.fromLTRB(3, 2, 3, 3),
