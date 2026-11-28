@@ -40,7 +40,94 @@ int longestSuit(List<KCard> hand) {
 
 /// Kupa Kaçırma (Hearts): kupalar 1, maça kızı 13 ceza. Az ceza alan kazanır.
 class HeartsRules extends TrickRules {
-  const HeartsRules();
+  /// Kart geçirme yönü: 0 sola, 1 sağa, 2 karşıya, 3 geçirme yok; -1:
+  /// dağıtana göre (tek elde sola/sağa/karşıya).
+  final int passDir;
+  const HeartsRules({this.passDir = -1});
+
+  /// Maçta yön her el döner: sola, sağa, karşıya, geçirme yok.
+  @override
+  TrickRules rulesForDeal(int deal) => HeartsRules(passDir: deal % 4);
+
+  int _dir(TrickState s) => passDir >= 0 ? passDir : s.dealer % 3;
+
+  // ---- kart geçirme (ihale evresi): herkes üç kart seçer ----
+  @override
+  bool get hasBidding => true;
+
+  @override
+  bool cardBidding(TrickState s) => true;
+
+  @override
+  void setupAfterDeal(TrickState s) {
+    if (_dir(s) == 3) startPlay(s);
+  }
+
+  @override
+  List<int> legalBids(TrickState s, int seat) => [for (final c in s.hands[seat]) if (!s.taken[seat].contains(c)) c];
+
+  @override
+  String bidLabel(int bid, String lang) => '${rankLabel(rankOf(bid))}${const ['♠', '♥', '♦', '♣'][suitOf(bid)]}';
+
+  @override
+  String bidPrompt(TrickState s, String lang) {
+    final d = _dir(s);
+    final to = [
+      Strings.tx(lang, 'soldaki oyuncuya', 'to the left'),
+      Strings.tx(lang, 'sağdaki oyuncuya', 'to the right'),
+      Strings.tx(lang, 'karşındaki oyuncuya', 'across'),
+      '',
+    ][d.clamp(0, 3)];
+    final left = 3 - s.taken[s.turn].length;
+    return Strings.tx(lang, 'Geçireceğin $left kartı seç ($to)', 'Choose $left cards to pass ($to)');
+  }
+
+  @override
+  void applyBid(TrickState s, int seat, int bid) {
+    if (!s.taken[seat].contains(bid)) s.taken[seat].add(bid);
+    if (s.taken[seat].length >= 3) {
+      s.bidTurns++;
+      s.turn = (seat + 1) % seats;
+    }
+  }
+
+  @override
+  bool biddingOver(TrickState s) => s.bidTurns >= seats;
+
+  @override
+  void finishBidding(TrickState s) {
+    final d = _dir(s);
+    final off = const [1, 3, 2, 0][d.clamp(0, 3)];
+    final give = [for (final t in s.taken) List.of(t)];
+    for (var p = 0; p < seats; p++) {
+      s.hands[p].removeWhere(give[p].contains);
+      s.taken[p].clear();
+    }
+    for (var p = 0; p < seats; p++) {
+      s.hands[(p + off) % seats].addAll(give[p]);
+    }
+    startPlay(s);
+  }
+
+  /// Geçirilecek kart: maça kızı/papazı/ası, büyük kupalar ve kısa renklerin
+  /// büyükleri önce.
+  @override
+  int aiBid(TrickState s, int seat, SeededRandom r) {
+    final h = s.hands[seat];
+    int score(KCard c) {
+      final st = strength(c);
+      final len = h.where((x) => suitOf(x) == suitOf(c)).length;
+      var v = st * 2 - len * 3;
+      if (c == _qs) v += 60;
+      if (suitOf(c) == kSpades && st > 12) v += 40;
+      if (suitOf(c) == kHearts) v += st > 9 ? 18 : 4;
+      if (c == _2c) v -= 30;
+      return v;
+    }
+
+    final opts = legalBids(s, seat)..sort((a, b) => score(b).compareTo(score(a)));
+    return opts.first;
+  }
 
   @override
   MatchFormat get matchFormat => const MatchFormat(target: 100, lowWins: true);

@@ -153,7 +153,8 @@ class SeatPill extends StatelessWidget {
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if (icon != null) ...[Icon(icon, size: 12, color: textColor ?? Colors.white), const SizedBox(width: 3)],
-          Text(text,
+          SuitText(text,
+              onLight: textColor != null,
               style: TextStyle(color: textColor ?? Colors.white, fontSize: 11.5, fontWeight: FontWeight.w800, height: 1.15)),
         ]),
       );
@@ -317,6 +318,54 @@ class SeatNameTag extends StatelessWidget {
   }
 }
 
+/// Renk simgeli yazı: ♠♥♦♣ karakterleri yazı tipine bırakılmaz, gerçek
+/// kart simgesi olarak çizilir (kırmızılar koyu zeminde açık kırmızı).
+class SuitText extends StatelessWidget {
+  final String text;
+  final TextStyle style;
+  final bool onLight;
+  final TextAlign? align;
+  const SuitText(this.text, {super.key, required this.style, this.onLight = false, this.align});
+
+  static const _syms = ['♠', '♥', '♦', '♣'];
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_syms.any(text.contains)) return Text(text, style: style, textAlign: align, maxLines: 1, overflow: TextOverflow.ellipsis);
+    final size = (style.fontSize ?? 14) * 0.95;
+    final spans = <InlineSpan>[];
+    var buf = StringBuffer();
+    for (final ch in text.characters) {
+      final i = _syms.indexOf(ch);
+      if (i < 0) {
+        buf.write(ch);
+        continue;
+      }
+      if (buf.isNotEmpty) {
+        spans.add(TextSpan(text: buf.toString()));
+        buf = StringBuffer();
+      }
+      final red = i == 1 || i == 2;
+      spans.add(WidgetSpan(
+        alignment: PlaceholderAlignment.middle,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 1),
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: CustomPaint(
+              painter: SuitIconPainter(i,
+                  color: red ? (onLight ? const Color(0xFFCF3B35) : const Color(0xFFFF8A80)) : (onLight ? const Color(0xFF1E2430) : style.color)),
+            ),
+          ),
+        ),
+      ));
+    }
+    if (buf.isNotEmpty) spans.add(TextSpan(text: buf.toString()));
+    return Text.rich(TextSpan(style: style, children: spans), textAlign: align, maxLines: 1);
+  }
+}
+
 /// İhale çipinin yazısı (ipucu verilen çipte koyu yazı).
 class BidChipLabel extends StatelessWidget {
   final String text;
@@ -324,7 +373,8 @@ class BidChipLabel extends StatelessWidget {
   const BidChipLabel(this.text, {super.key, this.hinted = false});
 
   @override
-  Widget build(BuildContext context) => Text(text,
+  Widget build(BuildContext context) => SuitText(text,
+      onLight: hinted,
       style: TextStyle(
           color: hinted ? const Color(0xFF2A1E05) : Colors.white, fontSize: 17, fontWeight: FontWeight.w900, height: 1));
 }

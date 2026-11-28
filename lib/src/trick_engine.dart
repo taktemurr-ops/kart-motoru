@@ -197,6 +197,11 @@ abstract class TrickRules {
 
   bool biddingOver(TrickState s) => s.bidTurns >= seats;
 
+  /// İhale evresinde teklifler eldeki kartlardır (ör. Hearts'ta kart
+  /// geçirme): oyuncu kartlara dokunarak seçer; seçilenler [TrickState.taken]
+  /// içinde tutulur.
+  bool cardBidding(TrickState s) => false;
+
   /// İhale düğmelerinin üstündeki soru.
   String bidPrompt(TrickState s, String lang) => Strings.tx(lang, 'İhalen?', 'Your bid?');
 

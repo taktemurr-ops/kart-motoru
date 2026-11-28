@@ -67,6 +67,9 @@ class _TrickViewState extends State<TrickHandView> {
   /// El sonu özeti gösteriliyor: "Devam" ile sonuç ekranına geçilir.
   RoundResult? _pending;
 
+  /// Kart geçirmede bana gelen kartlar (ilk kartımı oynayana dek işaretli).
+  Set<KCard> _received = const {};
+
   PlayContext get ctx => widget.ctx;
   TrickRules get rules => level.rules;
 
@@ -193,7 +196,7 @@ class _TrickViewState extends State<TrickHandView> {
         final b = ais[seat].bid(s, seat);
         if (mt != null) unawaited(mt.send('b:$b', asSeat: seat));
         rules.applyBid(s, seat, b);
-        if (rules.biddingOver(s)) rules.finishBidding(s);
+        if (rules.biddingOver(s)) _finishBids();
         setState(() {});
       } else {
         final act = ais[seat].action(s, seat);
@@ -236,7 +239,7 @@ class _TrickViewState extends State<TrickHandView> {
     if (mv.startsWith('b:') && s.phase == TrickPhase.bidding) {
       if (!rules.legalBids(s, seat).contains(v)) return false;
       rules.applyBid(s, seat, v);
-      if (rules.biddingOver(s)) rules.finishBidding(s);
+      if (rules.biddingOver(s)) _finishBids();
       setState(() {});
       return true;
     }
@@ -300,6 +303,7 @@ class _TrickViewState extends State<TrickHandView> {
     unawaited(_match?.send('c:${legal.indexOf(c)}'));
     _undo.add(s.serialize());
     _hintCard = null;
+    _received = const {};
     _busy = true;
     await _playCard(seat, c);
     _busy = false;
@@ -322,15 +326,24 @@ class _TrickViewState extends State<TrickHandView> {
     _persist();
   }
 
+  /// Kart geçirme: eldeki karta dokunarak seç.
+  void _pickCard(KCard c) {
+    if (_ended || _busy || !_myTurn || s.phase != TrickPhase.bidding) return;
+    if (!rules.legalBids(s, s.turn).contains(c)) return;
+    ctx.sfx(Sfx.tap);
+    _humanBid(c);
+  }
+
   void _humanBid(int bid) {
     if (_ended || _busy || !_myTurn || s.phase != TrickPhase.bidding) return;
     final seat = s.turn;
     unawaited(_match?.send('b:$bid'));
     _undo.add(s.serialize());
     rules.applyBid(s, seat, bid);
-    if (rules.biddingOver(s)) rules.finishBidding(s);
+    if (rules.biddingOver(s)) _finishBids();
     setState(() {
       _hintBid = null;
+      _hintCard = null;
       _maybeCover();
     });
     _persist();
@@ -353,7 +366,9 @@ class _TrickViewState extends State<TrickHandView> {
     _hints++;
     final adv = TrickAI(rules, 30, SeededRandom(mixSeed([level.seed, _seconds, 3])));
     setState(() {
-      if (s.phase == TrickPhase.bidding) {
+      if (s.phase == TrickPhase.bidding && rules.cardBidding(s)) {
+        _hintCard = adv.bid(s, s.turn);
+      } else if (s.phase == TrickPhase.bidding) {
         _hintBid = adv.bid(s, s.turn);
       } else {
         _hintCard = adv.play(s, s.turn);
@@ -404,6 +419,14 @@ class _TrickViewState extends State<TrickHandView> {
       undosUsed: _undos,
       gameStats: {'tricks_taken': s.tricks[0], 'hands_won': won ? 1 : 0},
     ));
+  }
+
+  /// İhale bitti: oyuna geç. Kart geçirmede elime gelen kartlar işaretlenir.
+  void _finishBids() {
+    final before = Set<KCard>.of(s.hands[me]);
+    final cardBids = rules.cardBidding(s);
+    rules.finishBidding(s);
+    _received = cardBids ? s.hands[me].where((c) => !before.contains(c)).toSet() : const {};
   }
 
   /// El sonu tablosu: kim kaç el aldı, ihaleler ve puanlar; "Devam" ile
@@ -493,7 +516,6 @@ class _TrickViewState extends State<TrickHandView> {
 
   /// İhale düğmesi: kısa teklifler (sayılar) kare çip, uzunlar hap.
   Widget _bidChip(int b, String lab) {
-    if (lab.length > 3) return StudioChoice(hinted: _hintBid == b, onPressed: () => _humanBid(b), label: lab);
     final look = StudioLook.of(context);
     final hinted = _hintBid == b;
     return Semantics(
@@ -505,8 +527,8 @@ class _TrickViewState extends State<TrickHandView> {
           borderRadius: BorderRadius.circular(12),
           onTap: () => _humanBid(b),
           child: Ink(
-            width: 46,
             height: 46,
+            padding: EdgeInsets.symmetric(horizontal: lab.length > 3 ? 12 : 4),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(12),
               gradient: hinted
@@ -514,7 +536,10 @@ class _TrickViewState extends State<TrickHandView> {
                   : LinearGradient(colors: [Color.lerp(look.card, Colors.white, 0.1)!, Color.lerp(look.card, look.base, 0.35)!]),
               border: Border.all(color: hinted ? StudioLook.gold : look.accent.withValues(alpha: 0.6), width: 1.2),
             ),
-            child: Center(child: BidChipLabel(lab, hinted: hinted)),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 38),
+              child: Center(widthFactor: 1, child: BidChipLabel(lab, hinted: hinted)),
+            ),
           ),
         ),
       ),
@@ -653,10 +678,13 @@ class _TrickViewState extends State<TrickHandView> {
                         ),
                       ]),
                       if (rules.hasBidding)
-                        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          if (s.declarer == p) const Icon(Icons.gavel_rounded, size: 15, color: Color(0xFFF2D38A)),
-                          c(s.bids[p] == null ? '–' : rules.bidLabel(s.bids[p]!, lang), cell),
-                        ]),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            if (s.declarer == p) const Icon(Icons.gavel_rounded, size: 15, color: Color(0xFFF2D38A)),
+                            c(s.bids[p] == null ? '–' : rules.bidLabel(s.bids[p]!, lang), cell),
+                          ]),
+                        ),
                       c('${s.tricks[p]}', cell),
                       c('${sc[p]}', cell.copyWith(color: sc[p] < 0 ? const Color(0xFFFF8A80) : kStudioText)),
                     ],
@@ -716,10 +744,19 @@ class _TrickViewState extends State<TrickHandView> {
             ),
           ]),
         ),
-        if (status.isNotEmpty)
+        if (status.isNotEmpty || rules.partnerships)
           Padding(
             padding: const EdgeInsets.only(bottom: 2),
-            child: StudioTag(icon: rules.hasBidding ? Icons.gavel_rounded : Icons.flag_rounded, text: status),
+            child: Wrap(spacing: 6, runSpacing: 4, alignment: WrapAlignment.center, children: [
+              if (status.isNotEmpty) StudioTag(icon: rules.hasBidding ? Icons.gavel_rounded : Icons.flag_rounded, text: status),
+              // Eşli oyunlarda takımların aldığı el.
+              if (rules.partnerships && s.seats == 4)
+                StudioTag(
+                  icon: Icons.groups_rounded,
+                  text: '${Strings.tx(ctx.lang, 'Biz', 'Us')} ${s.tricks[me] + s.tricks[s.partnerOf(me)]}'
+                      ' · ${Strings.tx(ctx.lang, 'Onlar', 'Them')} ${s.tricks[(me + 1) % 4] + s.tricks[(me + 3) % 4]}',
+                ),
+            ]),
           ),
         Expanded(
           child: Stack(children: [
@@ -741,7 +778,15 @@ class _TrickViewState extends State<TrickHandView> {
               ),
             ),
             if (_showLast && _lastTrick.isNotEmpty) Center(child: _lastTrickPanel(tw)),
-            if (s.phase == TrickPhase.bidding && _myTurn && !_busy)
+            if (s.phase == TrickPhase.bidding && _myTurn && !_busy && rules.cardBidding(s))
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: StudioTag(icon: Icons.swap_horiz_rounded, text: rules.bidPrompt(s, ctx.lang)),
+                ),
+              ),
+            if (s.phase == TrickPhase.bidding && _myTurn && !_busy && !rules.cardBidding(s))
               Align(
                 alignment: Alignment.bottomCenter,
                 child: StudioBoardPanel(
@@ -812,14 +857,14 @@ class _TrickViewState extends State<TrickHandView> {
         // oynanamayanlar soluk.
         if (_cover)
           StudioCover(
-            height: cw * 1.4 + 18,
+            height: cw * 1.52 + 18,
             text: ctx.t('pass_device', {'p': ctx.seatName(_shown)}),
             sub: ctx.t('tap_when_ready'),
             onTap: () => setState(() => _cover = false),
           )
         else
           SizedBox(
-            height: cw * 1.4 + 18,
+            height: cw * 1.52 + 18,
             child: LayoutBuilder(builder: (context, c2) {
               final n = s.hands[me].length;
               final step = n <= 1 ? 0.0 : math.min(cw * 0.9, (c2.maxWidth - cw - 28) / (n - 1));
@@ -830,14 +875,16 @@ class _TrickViewState extends State<TrickHandView> {
                 for (var i = 0; i < n; i++)
                   () {
                     final c = s.hands[me][i];
-                    final ok = legal.contains(c);
+                    final picking = s.phase == TrickPhase.bidding && rules.cardBidding(s);
+                    final picked = picking && s.taken[me].contains(c);
+                    final ok = legal.contains(c) || (picking && !picked);
                     final t = n <= 1 ? 0.0 : (i - (n - 1) / 2) / ((n - 1) / 2);
                     final dim = s.phase == TrickPhase.play && _myTurn && !ok;
                     return AnimatedPositioned(
                       key: ValueKey(c),
                       duration: const Duration(milliseconds: 180),
                       left: left0 + step * i,
-                      top: (ok ? 0.0 : 14.0) + t * t * cw * 0.1,
+                      top: (picked ? -14.0 : (ok ? 0.0 : 14.0)) + t * t * cw * 0.1,
                       child: Transform.rotate(
                         angle: t * spread,
                         alignment: Alignment.bottomCenter,
@@ -845,8 +892,8 @@ class _TrickViewState extends State<TrickHandView> {
                           button: ok,
                           label: '${rankLabel(rankOf(c))} ${const ['♠', '♥', '♦', '♣'][suitOf(c)]}',
                           child: GestureDetector(
-                            onTap: () => _humanPlay(c),
-                            child: _card(c, cw, dim: dim, hl: _hintCard == c),
+                            onTap: () => picking ? _pickCard(c) : _humanPlay(c),
+                            child: _card(c, cw, dim: dim, hl: _hintCard == c || picked || _received.contains(c)),
                           ),
                         ),
                       ),
