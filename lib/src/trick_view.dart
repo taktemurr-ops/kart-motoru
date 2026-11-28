@@ -498,14 +498,15 @@ class _TrickViewState extends State<TrickHandView> {
 
   Widget _mySeat() {
     final active = s.turn == me && s.phase != TrickPhase.over && _pending == null;
-    return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+    // Dar ekranda ve büyük yazıda satır sığmazsa küçülür.
+    return FittedBox(fit: BoxFit.scaleDown, child: Row(mainAxisSize: MainAxisSize.min, children: [
       SeatAvatar(name: _seatName(me), seat: 0, active: active, size: 30),
       const SizedBox(width: 4),
       SeatNameTag(text: active && s.phase == TrickPhase.play ? Strings.tx(ctx.lang, 'Sıra sende', 'Your turn') : _seatName(me), active: active, maxWidth: 180),
       const SizedBox(width: 4),
       ..._pills(me).map((p) => Padding(padding: const EdgeInsets.only(left: 3), child: p)),
       if (s.dealer == me) Padding(padding: const EdgeInsets.only(left: 4), child: DealerCoin(lang: ctx.lang)),
-    ]);
+    ]));
   }
 
   Widget _card(KCard c, double w, {bool up = true, bool dim = false, bool hl = false}) => SizedBox(
@@ -649,6 +650,7 @@ class _TrickViewState extends State<TrickHandView> {
               Padding(
                 padding: const EdgeInsets.only(top: 2),
                 child: SuitText(rules.status(s, lang),
+                    maxLines: 3,
                     align: TextAlign.center, style: const TextStyle(color: kStudioTextDim, fontWeight: FontWeight.w600)),
               ),
             const SizedBox(height: 10),
@@ -788,7 +790,7 @@ class _TrickViewState extends State<TrickHandView> {
                 alignment: Alignment.bottomCenter,
                 child: Padding(
                   padding: const EdgeInsets.only(bottom: 6),
-                  child: StudioTag(icon: Icons.swap_horiz_rounded, text: rules.bidPrompt(s, ctx.lang)),
+                  child: SuitTag(icon: Icons.swap_horiz_rounded, text: rules.bidPrompt(s, ctx.lang)),
                 ),
               ),
             if (s.phase == TrickPhase.bidding && _myTurn && !_busy && !rules.cardBidding(s))
