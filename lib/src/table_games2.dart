@@ -541,15 +541,71 @@ class CheatRules extends TableRules {
   @override
   List<int> finalScores(TableState s) => [for (var p = 0; p < 3; p++) s.over && p == s.vars[4] ? 100 : -s.hands[p].length];
 
-  /// Yapay zekâ son atışın yalan olup olmadığını bilemez: yeniden dağıtılan
-  /// yığının üstündeki kartlara bakarak tahmin eder.
+  /// Yapay zekâ son atışın yalan olup olmadığını bilemez. Yeniden dağıtılan
+  /// dünyada doğruluk, görmediği kartlara göre olasılıkla seçilir (atan,
+  /// elinde o değerden kart varsa hepsini doğru atar) ve yığının üstü buna
+  /// uydurulur. (Eskiden rastgele yığının üstüne bakılıyordu: neredeyse her
+  /// atış "yalan" görünüyor, güçlü bot doğru atışlara itiraz edip yığını
+  /// topluyordu.)
   @override
   void afterDeterminize(TableState w) {
-    if (w.vars[2] < 0) return;
-    final n = w.vars[1].clamp(0, w.piles[0].length);
+    final thrower = w.vars[2];
+    if (thrower < 0) return;
+    final seat = w.turn;
+    final pile = w.piles[0];
+    final n = w.vars[1].clamp(0, pile.length);
     final claimed = w.vars[0] == 1 ? 13 : w.vars[0] - 1;
-    final top = w.piles[0].sublist(w.piles[0].length - n);
-    w.vars[3] = top.every((c) => rankOf(c) == claimed) ? 0 : 1;
+    final pool = <KCard>[
+      for (var p = 0; p < seats; p++)
+        if (p != seat) ...w.hands[p],
+      ...pile,
+    ];
+    final unseen = pool.length;
+    final u = pool.where((c) => rankOf(c) == claimed).length;
+    final k = w.hands[thrower].length + n;
+    var pt = 0.0;
+    if (u >= n && n > 0) {
+      var none = 1.0;
+      for (var i = 0; i < k && i < unseen; i++) {
+        none *= (unseen - u - i).clamp(0, unseen) / (unseen - i);
+      }
+      pt = 1 - none;
+    }
+    // Bu dünyaya özgü sözde rastgele sayı (dağıtım zaten karıştırıldı).
+    var h = 17;
+    for (final c in pile) {
+      h = (h * 31 + c) & 0x7fffffff;
+    }
+    for (final c in w.hands[thrower]) {
+      h = (h * 37 + c) & 0x7fffffff;
+    }
+    final truth = (h % 1000) / 1000 < pt;
+    w.vars[3] = truth ? 0 : 1;
+    if (!truth) return;
+    final top = pile.length - n;
+    for (var i = top; i < pile.length; i++) {
+      if (rankOf(pile[i]) == claimed) continue;
+      var done = false;
+      for (var p = 0; p < seats && !done; p++) {
+        if (p == seat) continue;
+        final hp = w.hands[p];
+        final j = hp.indexWhere((c) => rankOf(c) == claimed);
+        if (j >= 0) {
+          final t = hp[j];
+          hp[j] = pile[i];
+          pile[i] = t;
+          done = true;
+        }
+      }
+      if (!done) {
+        final j = pile.indexWhere((c) => rankOf(c) == claimed);
+        if (j >= 0 && j < top) {
+          final t = pile[j];
+          pile[j] = pile[i];
+          pile[i] = t;
+        }
+      }
+    }
   }
 
   /// Kolay bot: kesin yalana (elindekilerle o değerden dörtten fazla kart
