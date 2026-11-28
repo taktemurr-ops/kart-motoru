@@ -48,7 +48,7 @@ void main() {
       expect(KonkenRules.meldValue([c(13, kHearts), c(1, kHearts), c(2, kHearts)]), -1);
       expect(KonkenRules.meldValue([c(5, kHearts), j0, j1]), -1, reason: 'en az iki gerçek kart');
       expect(KonkenRules.meldValue([c(7, kSpades), c(7, kSpades, 1), c(7, kHearts)]), -1, reason: 'küt: aynı renk iki kez olmaz');
-      expect(KonkenRules.meldValue([c(9, kClubs), c(10, kClubs), j0]), 30, reason: 'joker üst uca: 9-10-V');
+      expect(KonkenRules.meldValue([c(9, kClubs), c(10, kClubs), j0]), 29, reason: 'joker üst uca: 9-10-V');
     });
 
     test('ceza değerleri: As 11, resimli 10, joker 25', () {

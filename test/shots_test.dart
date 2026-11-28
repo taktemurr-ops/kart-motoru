@@ -167,6 +167,8 @@ void main() {
     _Case('oyun-burako', TableGameRules(gameId: 'oyun-burako', rulesFor: (_) => const BurakoRules(), aiScale: 0.1, quickValidate: true), (c) => TableView(ctx: c)),
     _Case('oyun-klondike-solitaire', SolitaireRules(gameId: 'oyun-klondike-solitaire', variantFor: (d) => klondike(d)),
         (c) => SolitaireView(ctx: c)),
+    _Case('oyun-spider-solitaire', SolitaireRules(gameId: 'oyun-spider-solitaire', variantFor: (d) => spider(d)),
+        (c) => SolitaireView(ctx: c)),
   ];
   final only = Platform.environment['SHOTS_ONLY'] ?? '';
   final levels = (Platform.environment['SHOTS_LEVELS'] ?? '1,3,10').split(',').map(int.parse).toList();
