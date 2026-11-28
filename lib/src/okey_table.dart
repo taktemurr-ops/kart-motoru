@@ -98,6 +98,8 @@ class _FeltMotif extends CustomPainter {
         text: TextSpan(
             text: t.mark,
             style: TextStyle(
+                fontFamily: 'Roboto',
+                fontFamilyFallback: const ['Noto Sans CJK', 'Noto Sans CJK JP', 'Noto Sans SC'],
                 fontSize: math.min(s.width, s.height) * 0.32,
                 fontWeight: FontWeight.w900,
                 color: t.ink.withValues(alpha: 0.08),
@@ -230,7 +232,16 @@ extension _OkeyTable on _TableViewState {
       if (i % cols != 0) i++;
     }
     if (ok) {
-      for (final t in rest) {
+      // Dışarıda kalanlar renk renk; yer varsa renkler arasında boşluk.
+      final spare = total - i - rest.length;
+      var gaps = 0;
+      int colourOf(KCard t) => _okJoker(t) ? 9 : okeyMeaning(t, _okKind) ~/ 13;
+      for (var k = 0; k < rest.length; k++) {
+        final t = rest[k];
+        if (k > 0 && colourOf(t) != colourOf(rest[k - 1]) && gaps < spare && i % cols != 0) {
+          i++;
+          gaps++;
+        }
         while (i < total && out[i] != null) {
           i++;
         }
@@ -696,7 +707,8 @@ extension _OkeyTable on _TableViewState {
     final th = _tileThemeFor(rules);
     final n = s.seats;
     final ct = (tw * 1.0).clamp(26.0, 52.0);
-    final mw = (tw * 0.74).clamp(17.0, 38.0);
+    final onTable = _o101 == null ? 0 : _o101!.melds(s).fold<int>(0, (a, m) => a + m.length + 1);
+    final mw = (tw * (onTable > 48 ? 0.6 : (onTable > 30 ? 0.67 : 0.74))).clamp(16.0, 38.0);
     final sideW = wide ? 110.0 : 74.0;
     int seatAt(int k) => (me + k) % n;
     final top = n == 2 ? seatAt(1) : seatAt(2);
@@ -808,6 +820,7 @@ extension _OkeyTable on _TableViewState {
 
     Widget ledge() => Container(
           height: 5,
+          width: cols * (tw + 2),
           margin: const EdgeInsets.symmetric(horizontal: 2),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(3),
@@ -878,11 +891,21 @@ extension _OkeyTable on _TableViewState {
       child: Padding(
         padding: const EdgeInsets.only(top: 4, bottom: 2),
         child: Row(children: [
-          btn(okt(_lang, 'runs'), Icons.view_week_rounded, _cover ? null : () => _okArrange(false)),
-          const SizedBox(width: 6),
-          btn(okt(_lang, 'pairs'), Icons.drag_indicator_rounded, _cover ? null : () => _okArrange(true)),
+          Flexible(
+            flex: 3,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                btn(okt(_lang, 'runs'), Icons.view_week_rounded, _cover ? null : () => _okArrange(false)),
+                const SizedBox(width: 6),
+                btn(okt(_lang, 'pairs'), Icons.drag_indicator_rounded, _cover ? null : () => _okArrange(true)),
+              ]),
+            ),
+          ),
           const SizedBox(width: 8),
           Expanded(
+            flex: 2,
             child: Text(info,
                 textAlign: TextAlign.end,
                 maxLines: 1,
@@ -919,7 +942,6 @@ extension _OkeyTable on _TableViewState {
         final o5 = legal.where((a) => a.kind == 5).toList();
         final o6 = legal.where((a) => a.kind == 6).toList();
         final (v, np) = _okOpenProgress();
-        if (o5.isEmpty && o6.isEmpty && playPhase) items.add(_okInfo('${okt(_lang, 'opening')}: $v/101'));
         if (o5.isNotEmpty) {
           items.add(StudioChoice(label: '${kt(_lang, 'openHand')} · $v', selected: true, hinted: _hint == o5.first, onPressed: () => _okAct(o5.first)));
         }
@@ -956,7 +978,8 @@ extension _OkeyTable on _TableViewState {
       }
     } else if (playPhase && rules is! Okey101Rules) {
       // Okey: bitirebiliyorsa tek dokunuşla bitir (ipucu taşıyla).
-      final fin = legal.where((a) => a.kind == 9).toList();
+      // Okey atarak bitirmek daha çok puan getirir: önce o.
+      final fin = legal.where((a) => a.kind == 9).toList()..sort((a, b) => (_okJoker(b.cards.first) ? 1 : 0).compareTo(_okJoker(a.cards.first) ? 1 : 0));
       if (fin.isNotEmpty) {
         items.add(StudioChoice(label: '${kt(_lang, 'finish')} ✓', selected: true, onPressed: () => _okAct(fin.first)));
       }
@@ -1151,7 +1174,7 @@ extension _OkeyTable on _TableViewState {
       final rackMax = wide ? math.min(w * 0.7, 1000.0) : w - 8;
       var tw = (rackMax - 16) / cols - 2;
       // İstaka (iki sıra + üst şerit) ekranın en çok ~%30'u.
-      tw = math.min(tw, ((h * (wide ? 0.3 : 0.3)) / ts - 62) / 2 / rules.tileAspect - 9);
+      tw = math.min(tw, ((h * (wide ? 0.28 : 0.3)) / ts - 62) / 2 / rules.tileAspect - 9);
       tw = tw.clamp(18.0, 58.0);
       return Stack(children: [
         Column(children: [

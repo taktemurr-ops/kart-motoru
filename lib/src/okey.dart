@@ -579,8 +579,11 @@ class OkeyRules extends TableRules {
     final m = meanings(s, h);
     final (_, skipped) = okeyCoverPlan(m);
     if (skipped.length <= 1) {
-      for (final t in h) {
-        if ((skipped.isEmpty || t % 52 == skipped.first || (isOkeyFalseJoker(t) && kind(s) == skipped.first)) && _finishKind(s, h, t) > 0) {
+      // Okey atarak bitirmek iki kat: önce okeyle dene.
+      final order = [...h.where((t) => okeyMeaning(t, kind(s)) < 0), ...h.where((t) => okeyMeaning(t, kind(s)) >= 0)];
+      for (final t in order) {
+        final joker = okeyMeaning(t, kind(s)) < 0;
+        if ((joker || skipped.isEmpty || t % 52 == skipped.first || (isOkeyFalseJoker(t) && kind(s) == skipped.first)) && _finishKind(s, h, t) > 0) {
           return TAction(9, [t]);
         }
       }
