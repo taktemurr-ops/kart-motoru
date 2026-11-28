@@ -743,7 +743,8 @@ class SheepsheadRules extends TrickRules {
 
 // ---------------------------------------------------------------- Kontrat Briç
 
-/// Kontrat briç (açık el olmadan): dört kişi, ortaklı. İhale düzey (1–7) ve
+/// Kontrat briç: dört kişi, ortaklı. İlk karttan sonra ilan edenin eşinin
+/// eli (açık el) masaya açılır ve onu ilan eden oynar. İhale düzey (1–7) ve
 /// renk/kozsuz ile yapılır; art arda üç pas ihaleyi bitirir. İhaleyi alan
 /// taraf 6 + düzey el almalıdır.
 class ContractBridgeRules extends TrickRules {
@@ -795,7 +796,7 @@ class ContractBridgeRules extends TrickRules {
   @override
   List<int> legalBids(TrickState s, int seat) => [
         0,
-        for (var b = s.contract + 1; b <= 35 && b <= s.contract + 15; b++) b,
+        for (var b = s.contract + 1; b <= 35; b++) b,
         if (_canDouble(s, seat)) double_,
         if (_canRedouble(s, seat)) redouble,
       ];
@@ -895,6 +896,16 @@ class ContractBridgeRules extends TrickRules {
 
   int need(TrickState s) => 6 + level(s.contract);
 
+  /// Açık el (dummy): ilan edenin eşi. İlk kart açıldıktan sonra kartları
+  /// masaya açılır ve onları ilan eden oynar.
+  int dummy(TrickState s) => s.phase != TrickPhase.bidding && s.declarer >= 0 ? s.partnerOf(s.declarer) : -1;
+
+  @override
+  bool openHand(TrickState s, int seat) => seat == dummy(s) && s.played.isNotEmpty;
+
+  @override
+  int controllerOf(TrickState s, int seat) => seat == dummy(s) ? s.declarer : seat;
+
   /// İlan eden tarafın puanı (eksi: batık). Kontrat puanı (♣♦ 20, ♥♠ 30,
   /// kozsuz ilk el 40 sonra 30; kontrla ×2, sürkontrla ×4), 100 ve üstü
   /// oyun bonusu (zonsuz 300, zonlu 500) yoksa kısmi bonus 50, küçük şlem
@@ -970,6 +981,10 @@ extension on String {
 /// çift bezik 500). As ve On'lar 10'ar puan. Deste bitince renge uymak ve
 /// eli geçmek zorunlu.
 class BezikRules extends TrickRules {
+  /// Türk/Arap masası: oyun saat yönünün tersine döner.
+  @override
+  bool get counterClockwise => true;
+
   const BezikRules();
 
   @override

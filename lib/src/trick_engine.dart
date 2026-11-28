@@ -308,6 +308,14 @@ abstract class TrickRules {
   /// Koltuğun eli herkese açık mı (ör. Skat'ta Null Ouvert).
   bool openHand(TrickState s, int seat) => false;
 
+  /// Koltuğun kartlarını kim oynar (Briç'te açık eli ilan eden oynar).
+  int controllerOf(TrickState s, int seat) => seat;
+
+  /// Oyun saat yönünün tersine döner (Türk, Arap ve Hint masaları): sıradaki
+  /// oyuncu masada sağda oturur. Kural mantığı aynıdır (koltuk + 1 sıradaki);
+  /// yalnız koltukların masadaki yeri aynalanır.
+  bool get counterClockwise => false;
+
   /// Kartın puan değeri (puanlı oyunlarda; yoksa 0).
   int cardPoints(KCard c) => 0;
 

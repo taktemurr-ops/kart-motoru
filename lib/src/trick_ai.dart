@@ -42,7 +42,11 @@ class TrickAI {
   TrickState determinize(TrickState s, int seat) {
     final w = s.copy();
     // Açık eller (Null Ouvert) bilinir, yeniden dağıtılmaz.
-    final hidden = [for (var p = 0; p < s.seats; p++) p != seat && !rules.openHand(s, p)];
+    // Aynı oyuncunun oynadığı koltuklar (Briç'te ilan eden + açık el) bilinir.
+    final me = rules.controllerOf(s, seat);
+    final hidden = [
+      for (var p = 0; p < s.seats; p++) p != seat && !rules.openHand(s, p) && rules.controllerOf(s, p) != me,
+    ];
     final known = <KCard>{
       ...s.hands[seat],
       ...s.played,

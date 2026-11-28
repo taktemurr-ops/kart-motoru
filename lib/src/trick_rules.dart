@@ -75,6 +75,12 @@ class TrickGameRules extends GameRules<TrickLevel> {
   @override
   Map<String, List<String>> get strings => hasMatch ? kMatchModeStrings : const {};
 
+  /// Çevrimiçi kural sürümü: 3 — QA turu (28.11) kural düzeltmeleri (Batak
+  /// ihalesi, Briç açık el/ilan eden, King, Spades, Euchre, Jass) eski
+  /// sürümlerle aynı masada ayrışmasın.
+  @override
+  int get onlineVersion => 3;
+
   @override
   List<GameStat> get gameStats => const [
         GameStat('tricks_taken', 'Alınan el', 'Tricks taken', scale: 100),

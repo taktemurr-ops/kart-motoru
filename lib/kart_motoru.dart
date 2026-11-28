@@ -27,6 +27,7 @@ export 'src/table_games.dart';
 export 'src/table_games2.dart';
 export 'src/table_games3.dart';
 export 'src/rummy.dart';
+export 'src/konken.dart';
 export 'src/canasta.dart';
 export 'src/chinchon.dart';
 export 'src/burako.dart';

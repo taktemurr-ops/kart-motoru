@@ -336,6 +336,10 @@ void _paintFace(Canvas c, RRect rr, KCard card, CardStyle s) {
         ..color = const Color(0xFFD9D1C0)
         ..style = PaintingStyle.stroke
         ..strokeWidth = math.max(0.8, w * 0.015));
+  if (isJokerCard(card)) {
+    _paintJoker(c, r);
+    return;
+  }
   if (isTarotSpecial(card)) {
     _paintTarot(c, r, card, s);
     return;
@@ -420,6 +424,39 @@ const _pips = <int, List<(double, double)>>{
 
 /// 78'lik destenin özel kartları: at (süvari), numaralı kozlar ve Kaçak.
 /// Kozlar resimsiz: büyük numara, altın şerit ve basamak çubuğu.
+/// Joker: köşelerde yıldız, ortada renkli büyük yıldız ve "JOKER".
+void _paintJoker(Canvas c, Rect r) {
+  final w = r.width;
+  const ink = Color(0xFF7A2E8E);
+  final corner = _label('★', w * 0.24, ink);
+  corner.paint(c, Offset(r.left + w * 0.08, r.top + w * 0.06));
+  c.save();
+  c.translate(r.right, r.bottom);
+  c.rotate(math.pi);
+  corner.paint(c, Offset(w * 0.08, w * 0.06));
+  c.restore();
+  final ctr = r.center.translate(0, -r.height * 0.04);
+  final a = w * 0.30;
+  final star = Path();
+  for (var i = 0; i < 10; i++) {
+    final ang = -math.pi / 2 + i * math.pi / 5;
+    final rad = i.isEven ? a : a * 0.45;
+    final pt = Offset(ctr.dx + math.cos(ang) * rad, ctr.dy + math.sin(ang) * rad);
+    i == 0 ? star.moveTo(pt.dx, pt.dy) : star.lineTo(pt.dx, pt.dy);
+  }
+  star.close();
+  c.drawCircle(ctr, a * 1.15, Paint()..color = const Color(0xFFFFC53D).withValues(alpha: 0.25));
+  c.drawPath(
+      star,
+      Paint()
+        ..shader = const LinearGradient(colors: [Color(0xFFCF3B35), Color(0xFF7A2E8E), Color(0xFF2A6FD6)])
+            .createShader(Rect.fromCircle(center: ctr, radius: a)));
+  if (w >= 26) {
+    final lab = _label('JOKER', w * 0.15, ink, w: FontWeight.w900);
+    lab.paint(c, Offset(ctr.dx - lab.width / 2, ctr.dy + a * 1.2));
+  }
+}
+
 void _paintTarot(Canvas c, Rect r, KCard card, CardStyle s) {
   final w = r.width;
   final body = Rect.fromLTRB(r.left + w * 0.16, r.top + r.height * 0.22, r.right - w * 0.16, r.bottom - r.height * 0.22);

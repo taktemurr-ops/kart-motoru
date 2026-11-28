@@ -498,9 +498,11 @@ String tableSeatName(PlayContext ctx, int seat, int me, int seats) {
   return botName((seat - me + seats) % seats, ctx.lang, salt: ctx.spec.seed.abs() % 8);
 }
 
-/// Koltuğun masadaki yeri (alt = bu cihaz, sonra saat yönünde).
-Alignment tableSeatAlign(int seat, int me, int n) {
-  final k = (seat - me + n) % n;
+/// Koltuğun masadaki yeri (alt = bu cihaz, sonra saat yönünde; [ccw]:
+/// saat yönünün tersine — sıradaki oyuncu sağda).
+Alignment tableSeatAlign(int seat, int me, int n, {bool ccw = false}) {
+  var k = (seat - me + n) % n;
+  if (ccw) k = (n - k) % n;
   if (n == 2) return k == 0 ? Alignment.bottomCenter : Alignment.topCenter;
   if (n == 3) return const [Alignment.bottomCenter, Alignment.centerLeft, Alignment.centerRight][k];
   if (n == 4) return const [Alignment.bottomCenter, Alignment.centerLeft, Alignment.topCenter, Alignment.centerRight][k];

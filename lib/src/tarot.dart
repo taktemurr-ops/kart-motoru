@@ -9,15 +9,16 @@ import 'trick_games4.dart' show kVirtualTrump;
 // ---------------------------------------------------------------- 78'lik deste
 
 /// 78 kartlık deste için ek kartlar. Renk kartları (As–10, Vale, Kız, Papaz)
-/// normal kodlamayı kullanır; at (süvari) 200 + renk, numaralı kozlar
-/// 300 + n (1–21), Kaçak (Excuse) 300.
-const kTarotKnight = 200;
-const kTarotTrump = 300;
-const kTarotExcuse = 300;
+/// normal kodlamayı kullanır; at (süvari) 2000 + renk, numaralı kozlar
+/// 3000 + n (1–21), Kaçak (Excuse) 3000. (Eskiden 200/300'dü: tek renkli
+/// Spider'ın 5.–8. destesindeki kartlar (208–376) Tarot kartı gibi çiziliyordu.)
+const kTarotKnight = 2000;
+const kTarotTrump = 3000;
+const kTarotExcuse = 3000;
 
 bool isTarotKnight(KCard c) => c >= kTarotKnight && c < kTarotKnight + 4;
 bool isTarotTrump(KCard c) => c > kTarotTrump && c <= kTarotTrump + 21;
-bool isTarotSpecial(KCard c) => c >= kTarotKnight;
+bool isTarotSpecial(KCard c) => isTarotKnight(c) || c == kTarotExcuse || isTarotTrump(c);
 int tarotTrumpNo(KCard c) => c - kTarotTrump;
 
 /// 78 kart: 56 renk kartı (14'er), 21 koz ve Kaçak.

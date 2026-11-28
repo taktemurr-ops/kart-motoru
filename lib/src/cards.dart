@@ -12,6 +12,11 @@ KCard makeCard(int rank, int suit, [int deck = 0]) => deck * 52 + suit * 13 + (r
 
 const kSpades = 0, kHearts = 1, kDiamonds = 2, kClubs = 3;
 
+/// Joker (Konken). Kimlikleri normal kartlardan (iki deste 0–103; tek renkli
+/// Spider desteleri < 400) ve Tarot özel kartlarından (2000+) uzaktır.
+const kKonkenJoker = 5000;
+bool isJokerCard(KCard c) => c >= kKonkenJoker && c < kKonkenJoker + 8;
+
 /// Kartın kısa adı (çizimde köşe yazısı).
 String rankLabel(int rank) => switch (rank) {
       1 => 'A',

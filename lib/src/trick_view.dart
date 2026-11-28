@@ -87,8 +87,12 @@ class _TrickViewState extends State<TrickHandView> {
 
   bool get _multi => ctx.seats.isNotEmpty;
   MatchLink? get _match => ctx.match;
-  bool _isLocal(int seat) => _multi ? ctx.role(seat) == SeatRole.local : seat == 0;
-  bool _isAi(int seat) =>
+  /// Koltuğun kartlarını oynayan koltuk (Briç'te açık eli ilan eden oynar).
+  /// Çevrimiçi maçta her koltuğu kendi sahibi oynar.
+  int _ctl(int seat) => _match == null ? rules.controllerOf(s, seat) : seat;
+  bool _isLocal(int seat) => _multi ? ctx.role(_ctl(seat)) == SeatRole.local : _ctl(seat) == 0;
+  bool _isAi(int seat) => _isAiSeat(_ctl(seat));
+  bool _isAiSeat(int seat) =>
       (_multi ? (ctx.role(seat) == SeatRole.ai || (_match?.dropped.contains(seat) ?? false)) : seat != 0) ||
       (_pilot && seat == me);
 
@@ -106,7 +110,7 @@ class _TrickViewState extends State<TrickHandView> {
     return 0;
   }
 
-  bool get _myTurn => _isLocal(s.turn) && s.turn == me && !_cover;
+  bool get _myTurn => _isLocal(s.turn) && _ctl(s.turn) == me && !_cover;
 
   /// Çevrimiçi maçta sıra süresi: dolunca bu cihazın oyuncusu adına yapay zekâ oynar.
   late final TurnClock _turn = TurnClock(() {
@@ -159,8 +163,8 @@ class _TrickViewState extends State<TrickHandView> {
 
   void _maybeCover() {
     if (!ctx.passAndPlay || s.phase == TrickPhase.over) return;
-    if (_isLocal(s.turn) && s.turn != _shown) {
-      _shown = s.turn;
+    if (_isLocal(s.turn) && _ctl(s.turn) != _shown) {
+      _shown = _ctl(s.turn);
       _cover = true;
     }
   }
@@ -195,7 +199,7 @@ class _TrickViewState extends State<TrickHandView> {
       });
     }
     if (ctx.passAndPlay) {
-      _shown = _isLocal(s.turn) ? s.turn : 0;
+      _shown = _isLocal(s.turn) ? _ctl(s.turn) : 0;
       _cover = true;
     }
     KartAutoPilot.on.addListener(_onPilot);
@@ -221,7 +225,7 @@ class _TrickViewState extends State<TrickHandView> {
   Future<void> _advance() async {
     if (_busy) return;
     _busy = true;
-    while (mounted && !_ended && s.phase != TrickPhase.over && (!_isLocal(s.turn) || _queued(s.turn) || (_pilot && s.turn == me))) {
+    while (mounted && !_ended && s.phase != TrickPhase.over && (!_isLocal(s.turn) || _queued(s.turn) || (_pilot && _ctl(s.turn) == me))) {
       final seat = s.turn;
       final mt = _match;
       if (mt != null && (_queued(seat) || !_isAi(seat) || !mt.isHost)) {
@@ -495,7 +499,7 @@ class _TrickViewState extends State<TrickHandView> {
   CardStyle get _style => kartCardStyle(context, ctx);
 
   /// Koltuğun ekrandaki yeri: 0 alt, sonra saat yönünde.
-  Alignment _seatAlign(int seat) => tableSeatAlign(seat, me, s.seats);
+  Alignment _seatAlign(int seat) => tableSeatAlign(seat, me, s.seats, ccw: rules.counterClockwise);
 
   String _seatName(int seat) => tableSeatName(ctx, seat, me, s.seats);
 
@@ -532,15 +536,7 @@ class _TrickViewState extends State<TrickHandView> {
       side: side,
       compact: side && !wide,
       // Açık el (Null Ouvert): kartlar herkese görünür.
-      extra: rules.openHand(s, seat)
-          ? ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 190),
-              child: Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Wrap(spacing: 1, runSpacing: 2, children: [for (final c in s.hands[seat]) _card(c, 18)]),
-              ),
-            )
-          : null,
+      extra: rules.openHand(s, seat) ? _openHand(seat, side: side) : null,
     );
   }
 
@@ -555,6 +551,34 @@ class _TrickViewState extends State<TrickHandView> {
       ..._pills(me).map((p) => Padding(padding: const EdgeInsets.only(left: 3), child: p)),
       if (s.dealer == me) Padding(padding: const EdgeInsets.only(left: 4), child: DealerCoin(lang: ctx.lang)),
     ]));
+  }
+
+  /// Açık el (Null Ouvert, Briç'in açık eli): kartlar herkese görünür. Bu
+  /// cihazın oynadığı açık elde (Briç'te ilan edenin eşi) kartlar büyük ve
+  /// sırası gelince dokunularak oynanır.
+  Widget _openHand(int seat, {required bool side}) {
+    final mine = _ctl(seat) == me && _isLocal(seat);
+    final playing = mine && _myTurn && s.turn == seat && s.phase == TrickPhase.play && !_busy;
+    final legal = playing ? rules.legalPlays(s, seat).toSet() : const <KCard>{};
+    final w = mine ? (side ? 24.0 : 30.0) : 18.0;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: mine && !side ? 300 : 190),
+      child: Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Wrap(spacing: mine ? 2 : 1, runSpacing: 2, alignment: WrapAlignment.center, children: [
+          for (final c in s.hands[seat])
+            playing
+                ? GestureDetector(
+                    onTap: () => _humanPlay(c),
+                    child: Transform.translate(
+                      offset: Offset(0, legal.contains(c) ? -3 : 0),
+                      child: _card(c, w, dim: !legal.contains(c), hl: legal.contains(c) && _hintCard == c),
+                    ),
+                  )
+                : _card(c, w),
+        ]),
+      ),
+    );
   }
 
   Widget _card(KCard c, double w, {bool up = true, bool dim = false, bool hl = false}) => SizedBox(

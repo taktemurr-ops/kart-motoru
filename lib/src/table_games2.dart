@@ -197,6 +197,10 @@ class PresidentRules extends TableRules {
 /// Papaz Kaçtı: bir papaz çıkarılmış desteyle oynanır; eşler atılır. Sıra sende
 /// yanındaki oyuncudan kapalı bir kart çekersin. Sonda tek papazla kalan kaybeder.
 class OldMaidRules extends TableRules {
+  /// Türk/Arap masası: oyun saat yönünün tersine döner.
+  @override
+  bool get counterClockwise => true;
+
   const OldMaidRules();
 
   @override
@@ -435,6 +439,10 @@ class GoFishRules extends TableRules {
 /// Sonraki oyuncu "Blöf!" diyebilir: yalan varsa yalancı, yoksa itiraz eden
 /// yığını alır. Elini ilk bitiren kazanır.
 class CheatRules extends TableRules {
+  /// Türk/Arap masası: oyun saat yönünün tersine döner.
+  @override
+  bool get counterClockwise => true;
+
   const CheatRules();
 
   @override
@@ -544,20 +552,47 @@ class CheatRules extends TableRules {
     w.vars[3] = top.every((c) => rankOf(c) == claimed) ? 0 : 1;
   }
 
+  /// Kolay bot: kesin yalana (elindekilerle o değerden dörtten fazla kart
+  /// söylendiyse) itiraz eder; elini bitiren oyuncuya çoğunlukla, diğer
+  /// atışlara arada bir itiraz eder. Doğru kartı varsa hepsini atar; yoksa
+  /// kendisinden en geç istenecek değerdeki kartla yalan söyler (yakında
+  /// istenecek kartları elinde tutar). Çok kartlı doğru atışa körü körüne
+  /// itiraz etmez: o kural botları birbirinin yanlış itirazlarıyla dengede
+  /// tutup oyunu bitmez kılıyordu.
   @override
   TAction quick(TableState s, SeededRandom r) {
     final l = legalActions(s);
+    final h = s.hands[s.turn];
     if (s.vars[2] >= 0) {
-      // Elimdekilerle birlikte o değerden dörtten fazla kart söylendiyse
-      // kesin yalan: itiraz et. Aksi hâlde eski sezgi (çok kart ya da şans).
       final claimed = s.vars[0] == 1 ? 13 : s.vars[0] - 1;
-      final mine = s.hands[s.turn].where((c) => rankOf(c) == claimed).length;
-      if (mine + s.vars[1] > 4 || s.vars[1] >= 3 || r.chance(0.15)) return const TAction(2);
+      final mine = h.where((c) => rankOf(c) == claimed).length;
+      if (mine + s.vars[1] > 4) return const TAction(2);
+      if (s.hands[s.vars[2]].isEmpty ? r.chance(0.7) : r.chance(0.1)) return const TAction(2);
     }
-    final truthful = l.where((a) => a.kind == 0 && a.cards.every((c) => rankOf(c) == s.vars[0])).toList();
+    final want = s.vars[0];
+    final truthful = l.where((a) => a.kind == 0 && a.cards.every((c) => rankOf(c) == want)).toList();
     if (truthful.isNotEmpty) return truthful.last;
+    // Bu koltuktan sonraki istekler: want, want + seats, want + 2·seats …
+    int dist(int rank) {
+      for (var k = 1; k <= 13; k++) {
+        if ((want - 1 + seats * k) % 13 + 1 == rank) return k;
+      }
+      return 14;
+    }
+
     final plays = l.where((a) => a.kind == 0).toList();
-    return plays[r.nextInt(plays.length)];
+    if (plays.isEmpty) return l.first;
+    plays.sort((a, b) {
+      final d = dist(rankOf(b.cards.first)).compareTo(dist(rankOf(a.cards.first)));
+      if (d != 0) return d;
+      return b.cards.length.compareTo(a.cards.length);
+    });
+    final best = plays.first;
+    if (best.cards.length > 1 && h.length <= 2) {
+      final single = plays.where((a) => a.cards.length == 1 && rankOf(a.cards.first) == rankOf(best.cards.first));
+      if (single.isNotEmpty) return single.first;
+    }
+    return best;
   }
 
   @override
@@ -584,8 +619,8 @@ class ThirtyOneRules extends TableRules {
 
   @override
   List<int> matchPoints(TableState s) {
-    final v = finalScores(s);
-    if (v.contains(31)) return [for (final x in v) x == 31 ? 0 : 1];
+    final v = [for (final h in s.hands) rank2(h)];
+    if (v.contains(62)) return [for (final x in v) x == 62 ? 0 : 1];
     final low = v.reduce((a, b) => a < b ? a : b);
     final knocker = s.vars[1];
     if (knocker >= 0 && v[knocker] == low) {
@@ -609,6 +644,12 @@ class ThirtyOneRules extends TableRules {
 
   static int cardValue(KCard c) => rankOf(c) == 1 ? 11 : (rankOf(c) > 10 ? 10 : rankOf(c));
 
+  /// Üç aynı değer (ör. üç yedi) 30½ sayılır: 30'u geçer, 31'e yetmez.
+  static bool isTrips(List<KCard> h) => h.length == 3 && h.every((c) => rankOf(c) == rankOf(h.first));
+
+  /// Karşılaştırma değeri (yarımlar için iki katı): 31 → 62, üçlü → 61.
+  static int rank2(List<KCard> h) => isTrips(h) && handValue(h) < 31 ? 61 : 2 * handValue(h);
+
   static int handValue(List<KCard> h) {
     var best = 0;
     for (var s = 0; s < 4; s++) {
@@ -630,6 +671,8 @@ class ThirtyOneRules extends TableRules {
     final s = TableState(seats: 3, hands: hands, piles: [deck, [deck.removeLast()]], turn: (dealer + 1) % 3);
     s.vars[1] = -1;
     s.vars[3] = 40; // en çok tur
+    // Dağıtımda 31 gelen hemen açar ve eli kazanır.
+    if (hands.any((h) => handValue(h) == 31)) s.over = true;
     return s;
   }
 
@@ -694,13 +737,24 @@ class ThirtyOneRules extends TableRules {
   @override
   List<int> finalScores(TableState s) => [for (final h in s.hands) handValue(h)];
 
+  /// Kazanan üçlüyü (30½) de hesaba katar.
+  @override
+  double utility(TableState s, int seat) {
+    final v = [for (final h in s.hands) rank2(h)];
+    var best = -1;
+    for (var p = 0; p < seats; p++) {
+      if (p != seat && v[p] > best) best = v[p];
+    }
+    return (v[seat] - best) / 2;
+  }
+
   @override
   TAction quick(TableState s, SeededRandom r) {
     final h = s.hands[s.turn];
     if (s.vars[0] == 1) {
       var best = h.first, bestV = -1;
       for (final c in h) {
-        final v = handValue([for (final x in h) if (x != c) x]);
+        final v = rank2([for (final x in h) if (x != c) x]);
         if (v > bestV) {
           bestV = v;
           best = c;
@@ -708,23 +762,23 @@ class ThirtyOneRules extends TableRules {
       }
       return TAction(0, [best]);
     }
-    if (s.vars[1] < 0 && handValue(h) >= 27) return const TAction(3);
+    if (s.vars[1] < 0 && (handValue(h) >= 27 || isTrips(h))) return const TAction(3);
     if (s.piles[1].isNotEmpty) {
       final top = s.piles[1].last;
       final with3 = [...h, top];
       var bestV = 0;
       for (final c in with3) {
-        final v = handValue([for (final x in with3) if (x != c) x]);
+        final v = rank2([for (final x in with3) if (x != c) x]);
         if (v > bestV) bestV = v;
       }
-      if (bestV > handValue(h) + 2) return const TAction(2);
+      if (bestV > rank2(h) + 4) return const TAction(2);
     }
     return s.piles[0].isNotEmpty ? const TAction(1) : const TAction(2);
   }
 
   @override
   String status(TableState s, String lang) =>
-      '${Strings.tx(lang, 'Elin', 'Your hand')}: ${handValue(s.hands[0])}${s.vars[1] >= 0 ? ' · ${Strings.tx(lang, 'Kapatıldı', 'Knocked')}' : ''}';
+      '${Strings.tx(lang, 'Elin', 'Your hand')}: ${isTrips(s.hands[0]) && handValue(s.hands[0]) < 31 ? '30½' : handValue(s.hands[0])}${s.vars[1] >= 0 ? ' · ${Strings.tx(lang, 'Kapatıldı', 'Knocked')}' : ''}';
 }
 
 const _oddKing = [

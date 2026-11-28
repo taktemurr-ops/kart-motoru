@@ -423,6 +423,8 @@ class _TableViewState extends State<TableHandView> {
       return seat == me && _match != null ? Strings.tx(ctx.lang, 'Sen', 'You') : ctx.seatName(seat);
     }
     seat = (seat - me + s.seats) % s.seats;
+    // Saat yönünün tersine dönen masada sıradaki (1) sağda oturur.
+    if (rules.counterClockwise && s.seats > 2) seat = (s.seats - seat) % s.seats;
     if (seat == 0) return Strings.tx(ctx.lang, 'Sen', 'You');
     if (s.seats == 2) return Strings.tx(ctx.lang, 'Karşı', 'Across');
     if (rules.partnerships && seat == 2) return Strings.tx(ctx.lang, 'Eşin', 'Partner');
@@ -487,7 +489,7 @@ class _TableViewState extends State<TableHandView> {
         for (var k = 1; k < n; k++)
           () {
             final seat = (me + k) % n;
-            final a = tableSeatAlign(seat, me, n);
+            final a = tableSeatAlign(seat, me, n, ccw: rules.counterClockwise);
             final side = a.x.abs() > 0.6 && a.y.abs() < 0.6;
             return Align(
               alignment: a,

@@ -103,6 +103,58 @@ class EuchreRules extends TrickRules with _NameTrump {
   @override
   int? firstRoundSuit(TrickState s) => suitOf(s.kitty.first);
 
+  // ---- ilk turda koz söylenirse dağıtan açık kartı alır ve bir kart atar ----
+  // TrickState.aux: 1 dağıtanın atışı bekleniyor, 2 atıldı.
+  bool _discarding(TrickState s) => s.aux == 1;
+
+  @override
+  bool cardBidding(TrickState s) => _discarding(s);
+
+  @override
+  String bidPrompt(TrickState s, String lang) => _discarding(s)
+      ? Strings.tx(lang, 'Açık kartı aldın: atacağın kartı seç', 'You took the up card: choose a card to discard')
+      : super.bidPrompt(s, lang);
+
+  @override
+  List<int> legalBids(TrickState s, int seat) =>
+      _discarding(s) ? List.of(s.hands[seat]) : super.legalBids(s, seat);
+
+  @override
+  void applyBid(TrickState s, int seat, int bid) {
+    if (_discarding(s)) {
+      s.hands[seat].remove(bid);
+      s.kitty.add(bid);
+      s.aux = 2;
+      return;
+    }
+    final round1 = s.bidTurns < seats;
+    super.applyBid(s, seat, bid);
+    if (bid >= _NameTrump.trumpBase && round1) {
+      // Açık kart dağıtanın eline geçer; dağıtan bir kart atar.
+      final up = s.kitty.removeAt(0);
+      s.hands[s.dealer].add(up);
+      sortHand(s.hands[s.dealer], s.trump);
+      s.aux = 1;
+      s.turn = s.dealer;
+    }
+  }
+
+  @override
+  bool biddingOver(TrickState s) => s.trump >= 0 && !_discarding(s);
+
+  @override
+  int aiBid(TrickState s, int seat, SeededRandom r) {
+    if (_discarding(s)) {
+      // En zayıf koz olmayan kartı at (koz dışında kart yoksa en küçük kozu).
+      final h = s.hands[seat];
+      final non = h.where((c) => !isTrump(s, c)).toList();
+      final pool = non.isNotEmpty ? non : h;
+      pool.sort((a, b) => power(s, a).compareTo(power(s, b)));
+      return pool.first;
+    }
+    return super.aiBid(s, seat, r);
+  }
+
   @override
   int strength(KCard c) => rankOf(c) == 1 ? 14 : rankOf(c);
 

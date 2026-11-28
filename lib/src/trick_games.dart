@@ -320,6 +320,10 @@ class SpadesRules extends TrickRules {
 /// İhaleli Batak: en yüksek ihaleyi veren kozu seçer. Renge uymak ve
 /// yükseltmek zorunludur; renk yoksa koz atılır. Koz açılmadan kozla çıkılmaz.
 class BatakRules extends TrickRules {
+  /// Türk/Arap masası: oyun saat yönünün tersine döner.
+  @override
+  bool get counterClockwise => true;
+
   /// Eşli Batak: 0–2 ve 1–3 ortak.
   final bool pairs;
 
@@ -357,15 +361,21 @@ class BatakRules extends TrickRules {
     return '$bid';
   }
 
+  /// İhale tur tur döner: sırası gelen ya yükseltir ya pas der; pas diyen
+  /// ihaleden çıkar. Biri ihale verip diğer herkes pas deyince (ya da 13
+  /// söylenince) ihale biter; kimse vermezse dağıtan en düşük ihaleyi alır.
+  /// bids[p]: null söz almadı, 0 pas (çıktı), >0 son ihalesi.
   @override
   int aiBid(TrickState s, int seat, SeededRandom r) {
     final h = s.hands[seat];
     if (s.extra == 2) return trumpBase + longestSuit(h);
     if (spadesTrump) return estimateTricks(h, kSpades).round().clamp(1, 13);
+    // Eşi ihaleyi tutuyorsa onu geçmez.
+    if (pairs && s.declarer >= 0 && s.declarer == s.partnerOf(seat)) return pass;
     final e = estimateTricks(h, longestSuit(h)) + (pairs ? 1.5 : 0);
     final want = e.floor();
-    final legal = legalBids(s, seat);
-    if (want >= minBid && legal.contains(want)) return want;
+    final next = legalBids(s, seat).where((b) => b > 0);
+    if (want >= minBid && next.isNotEmpty && next.first <= want) return next.first;
     return pass;
   }
 
@@ -376,32 +386,41 @@ class BatakRules extends TrickRules {
       s.extra = 3;
       return;
     }
-    super.applyBid(s, seat, bid);
+    if (spadesTrump) {
+      super.applyBid(s, seat, bid);
+      return;
+    }
+    s.bids[seat] = bid;
+    s.bidTurns++;
+    if (bid > 0) {
+      s.declarer = seat;
+      s.contract = bid;
+    }
+    for (var k = 1; k <= seats; k++) {
+      final p = (seat + k) % seats;
+      if (s.bids[p] != pass) {
+        s.turn = p;
+        break;
+      }
+    }
   }
 
   @override
   bool biddingOver(TrickState s) {
     if (spadesTrump) return s.bidTurns >= seats;
     if (s.extra == 3) return true;
-    if (s.bidTurns >= seats && s.extra != 2) {
-      // Tur bitti: ihaleyi alan kozu seçer.
-      var best = -1, bestBid = 0;
-      for (var p = 0; p < seats; p++) {
-        final b = s.bids[p] ?? 0;
-        if (b > bestBid) {
-          bestBid = b;
-          best = p;
-        }
-      }
-      if (best < 0) {
-        best = s.dealer;
-        s.bids[best] = minBid;
-        bestBid = minBid;
-      }
-      s.declarer = best;
-      s.contract = bestBid;
+    if (s.extra == 2) return false;
+    final passed = s.bids.where((b) => b == pass).length;
+    if (s.declarer >= 0 && (passed >= seats - 1 || s.contract >= 13)) {
       s.extra = 2;
-      s.turn = best;
+      s.turn = s.declarer;
+    } else if (passed >= seats) {
+      // Herkes pas: dağıtan en düşük ihaleyi almak zorunda.
+      s.declarer = s.dealer;
+      s.contract = minBid;
+      s.bids[s.dealer] = minBid;
+      s.extra = 2;
+      s.turn = s.dealer;
     }
     return false;
   }
@@ -729,6 +748,10 @@ class SuecaRules extends TrickRules {
 /// King: her el bir sözleşme. Ceza oyunlarında az ceza alan, koz oyununda
 /// çok el alan kazanır. Sözleşme dağıtımla belirlenir.
 class KingRules extends TrickRules {
+  /// Türk/Arap masası: oyun saat yönünün tersine döner.
+  @override
+  bool get counterClockwise => true;
+
   const KingRules();
 
   /// King: 20 el; her oyuncu sırası gelince 3 ceza ve 2 koz seçer.

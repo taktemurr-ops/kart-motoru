@@ -135,6 +135,10 @@ mixin _Auction on TrickRules {
 /// el kadar, tutturamazsa ihale kadar eksi yazar; karşı taraf aldığı elleri
 /// yazar.
 class TarneebRules extends TrickRules with _Auction {
+  /// Türk/Arap masası: oyun saat yönünün tersine döner.
+  @override
+  bool get counterClockwise => true;
+
   const TarneebRules();
 
   /// Tarneeb maçı 31 puana.
@@ -197,6 +201,10 @@ class TarneebRules extends TrickRules with _Auction {
 /// 1 puan; karşı taraf hiç el alamadıysa "kot" 2 puan, hakemin tarafı kot
 /// olduysa 3 puan.
 class HokmRules extends TrickRules {
+  /// Türk/Arap masası: oyun saat yönünün tersine döner.
+  @override
+  bool get counterClockwise => true;
+
   const HokmRules();
 
   /// Hokm maçı 7 puana (kot 2, hakeme kot 3).
@@ -339,6 +347,10 @@ class HokmRules extends TrickRules {
 /// uyulur. Alan taraf puanların yarısından fazlasını alamazsa bütün puan
 /// karşıya gider. Kozun Papaz+Kızı aynı eldeyse "baloot": 2 oyun puanı.
 class BalootRules extends TrickRules {
+  /// Türk/Arap masası: oyun saat yönünün tersine döner.
+  @override
+  bool get counterClockwise => true;
+
   const BalootRules();
 
   /// Baloot maçı 152 puana.
@@ -598,6 +610,10 @@ class BalootRules extends TrickRules {
 /// Koz açıldıktan sonra kozun Papaz+Kızı ("çift") bir eldeyse ihale o tarafın
 /// lehine 4 değişir. Alan taraf ihalesi kadar puan alırsa kazanır.
 class TwentyNineRules extends TrickRules with _Auction {
+  /// Türk/Arap masası: oyun saat yönünün tersine döner.
+  @override
+  bool get counterClockwise => true;
+
   const TwentyNineRules();
 
   /// Maç: ihaleyi tutturan taraf +1, tutturamayan −1; +6'ya varan kazanır,
@@ -861,6 +877,10 @@ final trixAvoidGoal = TrickGoal(
 /// Kupa Papazı). [king]: maçta krallığın sahibi ilk eli açar (-1: dağıtanın
 /// solundaki).
 class TrixRules extends TrickRules {
+  /// Türk/Arap masası: oyun saat yönünün tersine döner.
+  @override
+  bool get counterClockwise => true;
+
   final int contract;
   final int king;
   const TrixRules(this.contract, {this.king = -1});

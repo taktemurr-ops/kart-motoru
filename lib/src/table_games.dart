@@ -25,6 +25,10 @@ void _sortHand(List<KCard> h) => h.sort((a, b) => (suitOf(a) * 20 + (rankOf(a) =
 /// Pişti: masadaki üst kartla aynı değerde kart ya da Vale atan masayı alır.
 /// Tek kartı alan "pişti" yapar (10 puan, Valeyle Vale 20).
 class PistiRules extends TableRules {
+  /// Türk/Arap masası: oyun saat yönünün tersine döner.
+  @override
+  bool get counterClockwise => true;
+
   const PistiRules();
 
   /// Pişti maçı 151 puana.

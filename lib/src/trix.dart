@@ -17,6 +17,10 @@ import 'trick_rules.dart';
 /// koymak zorundasın; yoksa pas. Elini bitirenler sırayla +200, +150, +100,
 /// +50 puan alır. piles[renk]: o renkte dizilen kartlar (küçükten büyüğe).
 class TrixLayoutRules extends TableRules {
+  /// Türk/Arap masası: oyun saat yönünün tersine döner.
+  @override
+  bool get counterClockwise => true;
+
   const TrixLayoutRules();
 
   static const _sym = ['♠', '♥', '♦', '♣'];

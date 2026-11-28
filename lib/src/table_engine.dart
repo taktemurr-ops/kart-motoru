@@ -188,6 +188,9 @@ abstract class TableRules {
   /// Koltuk elinin kaç kartının herkesçe görülebildiği (Durak'ta alınan kartlar).
   bool get revealHands => false;
 
+  /// Oyun saat yönünün tersine döner (Türk masaları): sıradaki oyuncu sağda.
+  bool get counterClockwise => false;
+
   /// Çizim: 0 kart, 1 okey taşı, 2 domino, 3 mahjong (tile_painter.dart).
   int get tileStyle => 0;
 
