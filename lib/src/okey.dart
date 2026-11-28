@@ -643,8 +643,9 @@ class OkeyRules extends TableRules {
 /// 14 en yüksek seri/grup açılışı, 15 en çok çift açılışı (artan açılış).
 ///
 /// Türkiye'de yaygın ek kurallar (okey-gg.pages.dev/101/rules):
-/// - Artan açılış: her açılış kendi merdiveninde öncekini geçmeli (120 ile
-///   açılmışsa sonraki en az 121; 6 çift açılmışsa sonraki en az 7 çift).
+/// - Artan açılış (masa ayarı, varsayılan kapalı): her açılış kendi
+///   merdiveninde öncekini geçmeli (120 ile açılmışsa sonraki en az 121; 6
+///   çift açılmışsa sonraki en az 7 çift).
 /// - Okeyi masadan alma: açmış oyuncu okeyin yerine geçtiği gerçek taşı
 ///   koyup okeyi eline alır (grupta dört renk tamamlanmalı); okeyi açan
 ///   oyuncuya 101 ceza yazılır (kendi okeyini alırsa ceza yok).
@@ -655,9 +656,16 @@ class Okey101Rules extends OkeyRules {
   /// yalnız ıstaka dizme yardımcısı Okey için açar.
   final bool wrap;
 
-  /// Artan açılış (varsayılan açık).
-  final bool progressive;
-  const Okey101Rules({super.players = 4, super.partners = false, super.skill = 10, this.wrap = false, this.progressive = true});
+  /// Artan açılış: null ise masa ayarı ([houseProgressive]). Piyasadaki
+  /// yaygın 101 uygulamaları ve pagat sabit 101 / 5 çift kullanır; artan
+  /// açılış (okey-gg varsayılanı) ayarlardan açılan bir ev kuralıdır.
+  final bool? progressive;
+  const Okey101Rules({super.players = 4, super.partners = false, super.skill = 10, this.wrap = false, this.progressive});
+
+  /// Oyuncunun masa ayarı (çevrimdışı oyunlarda; varsayılan kapalı).
+  static bool houseProgressive = false;
+
+  bool get isProgressive => progressive ?? houseProgressive;
 
   int groupValue(TableState s, List<KCard> g) => okeyGroupValue(meanings(s, g), wrap: wrap);
 
@@ -665,10 +673,10 @@ class Okey101Rules extends OkeyRules {
   static const _mustVar = 8, _nowVar = 9, _penVar = 10, _maxOpenVar = 14, _maxPairVar = 15;
 
   /// Açmak için gereken en az per toplamı (artan açılışta öncekinden 1 fazla).
-  int openNeed(TableState s) => progressive && s.vars.length > _maxOpenVar ? math.max(101, s.vars[_maxOpenVar] + 1) : 101;
+  int openNeed(TableState s) => isProgressive && s.vars.length > _maxOpenVar ? math.max(101, s.vars[_maxOpenVar] + 1) : 101;
 
   /// Çiftle açmak için gereken en az çift sayısı.
-  int pairNeed(TableState s) => progressive && s.vars.length > _maxPairVar ? math.max(5, s.vars[_maxPairVar] + 1) : 5;
+  int pairNeed(TableState s) => isProgressive && s.vars.length > _maxPairVar ? math.max(5, s.vars[_maxPairVar] + 1) : 5;
 
   @override
   TableRules forDifficulty(int difficulty) => Okey101Rules(players: players, partners: partners, skill: difficulty.clamp(1, 10), progressive: progressive);

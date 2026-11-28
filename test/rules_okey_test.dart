@@ -404,6 +404,8 @@ void main() {
     });
 
     test('artan açılış: 120 ile açılmışsa sonraki en az 121; 6 çiftten sonra en az 7 çift', () {
+      const rules = Okey101Rules(progressive: true);
+      expect(const Okey101Rules().isProgressive, isFalse); // yaygın uygulama: sabit 101 / 5 çift
       final s = st101([h101, [], [], []], okeyKind: kind);
       s.vars[14] = 120;
       expect(rules.openNeed(s), 121);

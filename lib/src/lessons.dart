@@ -645,7 +645,8 @@ final kFanHand = mjHand('2p 2p 2p 5s 5s 5s 8m 8m 8m E E E 9p 9p');
 /// Bekleyiş sorusunun 13 taşı (3p ya da 6p bekler).
 final kWaitHand = mjHand('1p 2p 3p 4s 5s 6s 7m 8m 9m 2s 2s 4p 5p');
 
-List<LessonStep> _okeyBasics() {
+/// [o101]: 101 kursunda seri metni 12-13-1'in 101'de geçersiz olduğunu söyler.
+List<LessonStep> _okeyBasics({bool o101 = false}) {
   final ind = okeyTile(1, 7);
   final kind = okeyKindFrom(ind);
   final runRack = [okeyTile(3, 4), okeyTile(1, 4), okeyTile(3, 5), okeyTile(2, 7), okeyTile(3, 6), okeyTile(0, 9), okeyTile(3, 9), okeyTile(1, 5)];
@@ -671,7 +672,7 @@ List<LessonStep> _okeyBasics() {
     ),
     LessonStep(
       title: 'ok_run_t',
-      body: 'ok_run_b',
+      body: o101 ? 'ok_run_b101' : 'ok_run_b',
       tiles: [okeyTile(3, 4), okeyTile(3, 5), okeyTile(3, 6)],
       task: PickTilesTask(prompt: 'ok_run_q', tiles: runRack, check: (p) => okeyIsRun(p, _noOkey), solution: const [0, 2, 4]),
     ),
@@ -766,7 +767,7 @@ List<LessonStep> buildCourse(LessonCourse course) {
       ];
       final meld = [okeyTile(3, 5), okeyTile(3, 6), okeyTile(3, 7)];
       return [
-        ..._okeyBasics(),
+        ..._okeyBasics(o101: true),
         LessonStep(
           title: 'o101_open_t',
           body: 'o101_open_b',
