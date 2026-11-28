@@ -285,6 +285,25 @@ void main() {
       expect(r.teamScore(s, 0), 100 + 41);
     });
 
+    test('fazla eller (bag): toplam 10 olunca 100 puan düşer', () {
+      // Biz 98 puanda (8 fazla el), bu elde 4 dedik 7 aldık: 3 fazla → 11 → −100.
+      final r9 = r.rulesForMatch(1, [
+        [98, 40],
+      ]) as SpadesRules;
+      expect(r9.bags0, 8);
+      final s = r9.deal(buildDeck(), 3);
+      s.bids.setAll(0, [2, 3, 2, 3]);
+      s.tricks.setAll(0, [4, 3, 3, 3]);
+      expect(r9.handScores(s)[0], 43);
+      expect(r9.matchPoints(s)[0], 43 - 100);
+      expect(r9.matchPoints(s)[1], 60);
+      // Eksi puanda da birler basamağı fazla eli tutar (−37 = −40 + 3).
+      expect((r.rulesForMatch(2, [
+        [-37, 0],
+      ]) as SpadesRules)
+          .bags0, 3);
+    });
+
     test('maça kırılmadan maçayla çıkılmaz', () {
       final s = _play(r, [
         [c(5, kSpades), c(6, kDiamonds)],

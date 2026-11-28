@@ -201,10 +201,48 @@ class HeartsRules extends TrickRules {
 
 /// Maça Koz (Spades): eşli; herkes el tahmini söyler, maça kozdur.
 class SpadesRules extends TrickRules {
-  const SpadesRules();
+  /// Maçta tarafların biriktirdiği fazla el ("bag") sayısı (0–9).
+  final int bags0, bags1;
+  const SpadesRules({this.bags0 = 0, this.bags1 = 0});
 
   @override
   MatchFormat get matchFormat => const MatchFormat(target: 500);
+
+  /// Fazla eller puanın birler basamağında birikir (10 × ihale + fazla);
+  /// toplam on fazla ele varan taraf 100 puan kaybeder (pagat Spades).
+  @override
+  TrickRules rulesForMatch(int deal, List<List<int>> history) {
+    if (history.isEmpty) return this;
+    final t = sumRows(history, history.first.length);
+    int bags(int x) => ((x % 10) + 10) % 10;
+    return SpadesRules(bags0: bags(t[0]), bags1: t.length > 1 ? bags(t[1]) : 0);
+  }
+
+  /// Bu elde tarafın aldığı fazla el (ihale tutmadıysa 0).
+  int overtricks(TrickState s, int team) {
+    var bid = 0, tricks = 0;
+    for (final p in [team, team + 2]) {
+      final b = s.bids[p] ?? 0;
+      if (b > 0) {
+        bid += b;
+        tricks += s.tricks[p];
+      }
+    }
+    return bid > 0 && tricks >= bid ? tricks - bid : 0;
+  }
+
+  @override
+  List<int> matchPoints(TrickState s) {
+    final out = handScores(s);
+    for (var team = 0; team < 2; team++) {
+      final before = team == 0 ? bags0 : bags1;
+      if (before + overtricks(s, team) >= 10) {
+        out[team] -= 100;
+        out[team + 2] -= 100;
+      }
+    }
+    return out;
+  }
 
   @override
   bool get partnerships => true;
