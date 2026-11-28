@@ -157,6 +157,25 @@ int mjShanten(List<int> c, int needSets, {bool sevenPairs = false}) {
   return v;
 }
 
+const _orphans = [0, 8, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33];
+
+/// Kokushi musou (on üç yetim): her uç ve onur taşından biri + bir çift.
+bool mjKokushi(List<int> c) {
+  var pair = false;
+  for (var k = 0; k < 34; k++) {
+    if (_orphans.contains(k)) {
+      if (c[k] == 0 || c[k] > 2) return false;
+      if (c[k] == 2) {
+        if (pair) return false;
+        pair = true;
+      }
+    } else if (c[k] > 0) {
+      return false;
+    }
+  }
+  return pair;
+}
+
 bool mjSevenPairs(List<int> counts) {
   var pairs = 0;
   for (final v in counts) {
@@ -183,7 +202,10 @@ bool mjSevenPairs(List<int> counts) {
 /// 4 riichi bitleri, 5 kazanan + 1, 6 son çekilen taş + 1, 7 dağıtan,
 /// 8 kendi çekişiyle mi kazandı, 9 geçici furiten bitleri (ron fırsatını
 /// geçen; kendi atışına kadar), 10 riichi furiteni bitleri (el sonuna kadar),
-/// 11 atık taşı alıp (pung/chow) henüz atmamış: kazanamaz, kong açamaz.
+/// 11 atık taşı alıp (pung/chow) henüz atmamış: kazanamaz, kong açamaz,
+/// 12 kazanan elin fu'su (Riichi), 13 ippatsu bitleri (riichi'den sonra
+/// kendi ikinci atışına ve araya alım girmeden), 14 kong sonrası çekiş
+/// (rinshan).
 class MahjongRules extends TableRules {
   final MahjongStyle style;
 
@@ -216,12 +238,22 @@ class MahjongRules extends TableRules {
   static const hkPay = [1, 2, 4, 8, 16, 24, 32, 48, 64, 96, 128];
 
   /// Riichi: han → ron değeri (çocuk / doğu).
-  static int riichiPay(int han, {required bool dealer}) {
-    const child = [1000, 2000, 3900, 7700, 8000, 12000, 12000, 16000, 16000, 16000, 24000, 24000, 32000];
-    const east = [1500, 2900, 5800, 11600, 12000, 18000, 18000, 24000, 24000, 24000, 36000, 36000, 48000];
-    final i = (han - 1).clamp(0, 12);
-    return dealer ? east[i] : child[i];
+  /// Riichi temel puanı: fu × 2^(han+2) (en çok 2000 = mangan); 5 han
+  /// mangan, 6-7 haneman, 8-10 baiman, 11-12 sanbaiman, 13+ yakuman.
+  static int riichiBasic(int han, int fu) {
+    if (han >= 13) return 8000;
+    if (han >= 11) return 6000;
+    if (han >= 8) return 4000;
+    if (han >= 6) return 3000;
+    if (han >= 5) return 2000;
+    final b = fu * (1 << (han.clamp(1, 4) + 2));
+    return b > 2000 ? 2000 : b;
   }
+
+  static int _up100(num v) => (v / 100).ceil() * 100;
+
+  /// Ron değeri (çocuk 4×, doğu 6× temel puan, 100'e yukarı).
+  static int riichiPay(int han, {required bool dealer, int fu = 30}) => _up100(riichiBasic(han, fu) * (dealer ? 6 : 4));
 
   /// Elin maç puanları: Riichi'de gerçek puan değerleri, Hong Kong'da fan
   /// çizelgesi; atan (ron) bütün değeri öder, kendi çekişte herkes payını öder.
@@ -235,7 +267,7 @@ class MahjongRules extends TableRules {
     if (style == MahjongStyle.hongKong) {
       total = hkPay[han.clamp(0, 10)] * (seats - 1);
     } else {
-      total = riichiPay(han, dealer: seatWind(s, w) == 0);
+      total = riichiPay(han, dealer: seatWind(s, w) == 0, fu: fuOf(s));
     }
     final out = List<int>.filled(seats, 0);
     if (tsumo) {
@@ -248,12 +280,12 @@ class MahjongRules extends TableRules {
       } else {
         // Riichi kendi çekiş: doğu kazanırsa herkes üçte bir; çocuk kazanırsa
         // doğu yarısını, diğerleri dörtte birini öder (100'e yukarı yuvarlanır).
-        int up(double v) => (v / 100).ceil() * 100;
+        final basic = riichiBasic(han, fuOf(s));
         final dealerWin = seatWind(s, w) == 0;
         var sum = 0;
         for (var p = 0; p < seats; p++) {
           if (p == w) continue;
-          final pay = dealerWin ? up(total / 3) : (seatWind(s, p) == 0 ? up(total / 2) : up(total / 4));
+          final pay = dealerWin ? _up100(basic * 2) : (seatWind(s, p) == 0 ? _up100(basic * 2) : _up100(basic));
           out[p] = -pay;
           sum += pay;
         }
@@ -272,6 +304,69 @@ class MahjongRules extends TableRules {
   }
 
   bool get riichiLike => style == MahjongStyle.riichi || style == MahjongStyle.sanma;
+
+  /// Kazanan elin fu'su (kayıtlı değilse 30).
+  int fuOf(TableState s) => s.vars.length > 12 && s.vars[12] > 0 ? s.vars[12] : 30;
+
+  /// Riichi fu hesabı (EMA): 20 taban; kapalı ron +10; kendi çekiş +2 (pinfu
+  /// hariç); üçlüler (açık/kapalı, basit/uç-onur 2/4/4/8, dörtlüler 4 katı);
+  /// yakuhai çift +2 (rüzgâr ikiliyse +4); kanchan/penchan/tanki bekleyişi +2;
+  /// 10'a yukarı. Yedi çift 25; pinfu kendi çekiş 20, ron 30; açık 20 → 30.
+  /// [win] kazandıran taş; el kazanan taşı içerir.
+  int riichiFu(TableState s, int p, KCard win, {required bool selfDraw}) {
+    final c = counts(s.hands[p]);
+    if (openSets(s, p) == 0 && mjSevenPairs(c)) return 25;
+    final closed = concealed(s, p);
+    final wk = mjKind(win);
+    bool th(int k) => mjTerminalOrHonor(k);
+    var meldFu = 0;
+    for (final code in codes(s, p)) {
+      final k = code ~/ 100, kind = code % 100;
+      if (kind == 2) meldFu += th(k) ? 4 : 2;
+      if (kind == 3) meldFu += th(k) ? 16 : 8;
+      if (kind == 4) meldFu += th(k) ? 32 : 16;
+    }
+    var best = 0;
+    for (final (pair, sets) in riichiDecompositions(List.of(c), 4 - openSets(s, p))) {
+      var pairFu = 0;
+      if (pair >= 31) pairFu += 2;
+      if (pair == 27 + seatWind(s, p)) pairFu += 2;
+      if (pair == 27 + roundWind.clamp(0, 3)) pairFu += 2;
+      // Kazanan taşın her olası yeri (en yüksek fu seçilir).
+      final places = <(int, int)>[]; // (bekleyiş fu, atıkla tamamlanan üçlünün sırası; -1 yok)
+      if (pair == wk) places.add((2, -1));
+      for (var i = 0; i < sets.length; i++) {
+        final (t, k) = sets[i];
+        if (t == 1 && wk >= k && wk <= k + 2) {
+          final kanchan = wk == k + 1;
+          final penchan = (k % 9 == 0 && wk == k + 2) || (k % 9 == 6 && wk == k);
+          places.add((kanchan || penchan ? 2 : 0, -1));
+        }
+        if (t == 2 && k == wk) places.add((0, i));
+      }
+      if (places.isEmpty) places.add((0, -1));
+      for (final (waitFu, ronPung) in places) {
+        var pungFu = 0;
+        for (var i = 0; i < sets.length; i++) {
+          final (t, k) = sets[i];
+          if (t != 2) continue;
+          final open = !selfDraw && i == ronPung;
+          pungFu += (th(k) ? 4 : 2) * (open ? 1 : 2);
+        }
+        final allChows = sets.every((x) => x.$1 == 1) && codes(s, p).isEmpty;
+        int fu;
+        if (closed && allChows && pairFu == 0 && waitFu == 0) {
+          fu = selfDraw ? 20 : 30; // pinfu
+        } else {
+          fu = 20 + meldFu + pungFu + pairFu + waitFu + (closed && !selfDraw ? 10 : 0) + (selfDraw ? 2 : 0);
+          if (!closed && fu == 20) fu = 30;
+          fu = (fu / 10).ceil() * 10;
+        }
+        if (fu > best) best = fu;
+      }
+    }
+    return best == 0 ? 30 : best;
+  }
   bool get flowers => style == MahjongStyle.hongKong;
 
   @override
@@ -317,7 +412,7 @@ class MahjongRules extends TableRules {
     final wall = List.of(shuffled);
     final hands = [for (var p = 0; p < seats; p++) <KCard>[]];
     final piles = <List<KCard>>[wall, [], for (var p = 0; p < seats * 3; p++) <KCard>[]];
-    final s = TableState(seats: seats, hands: hands, piles: piles, vars: List.filled(12, 0), turn: dealer);
+    final s = TableState(seats: seats, hands: hands, piles: piles, vars: List.filled(15, 0), turn: dealer);
     for (var k = 0; k < 13; k++) {
       for (var p = 0; p < seats; p++) {
         _draw(s, p);
@@ -350,6 +445,7 @@ class MahjongRules extends TableRules {
       s.hands[p].add(t);
       s.vars[6] = t + 1;
       if (s.vars.length > 11) s.vars[11] = 0;
+      if (s.vars.length > 14) s.vars[14] = 0;
       return true;
     }
   }
@@ -374,6 +470,7 @@ class MahjongRules extends TableRules {
     final tiles = [...s.hands[p], if (extra != null) extra];
     final c = counts(tiles);
     final need = 4 - openSets(s, p);
+    if (riichiLike && openSets(s, p) == 0 && mjKokushi(c)) return 13; // kokushi musou (yakuman)
     final seven = openSets(s, p) == 0 && mjSevenPairs(c);
     if (!seven && !mjComplete(List.of(c), need)) return -1;
     // Bütün taşlar (açık gruplar dahil, çiçek hariç).
@@ -414,6 +511,8 @@ class MahjongRules extends TableRules {
         // Riichi: en az bir yaku gerekir; dora yaku sayılmaz.
         var han = 0;
         if (inRiichi(s, p)) han++;
+        if (inRiichi(s, p) && s.vars.length > 13 && (s.vars[13] >> p) & 1 == 1) han++; // ippatsu
+        if (selfDraw && s.vars.length > 14 && s.vars[14] == 1) han++; // rinshan kaihou
         if (closed && selfDraw) han++;
         final win = extra ?? (s.vars[6] > 0 ? s.vars[6] - 1 : null);
         if (!seven && codes(s, p).isEmpty && win != null && pinfu(c, mjKind(win), s, p)) han++;
@@ -586,7 +685,9 @@ class MahjongRules extends TableRules {
     return [
       for (var k = 0; k < 34; k++)
         if (c[k] < 4 && !(style == MahjongStyle.sanma && k >= 19 && k <= 25))
-          if (mjComplete(List.of(c)..[k] += 1, need) || (openSets(s, p) == 0 && mjSevenPairs(List.of(c)..[k] += 1))) k
+          if (mjComplete(List.of(c)..[k] += 1, need) ||
+              (openSets(s, p) == 0 && (mjSevenPairs(List.of(c)..[k] += 1) || (riichiLike && mjKokushi(List.of(c)..[k] += 1)))))
+            k
     ];
   }
 
@@ -610,7 +711,7 @@ class MahjongRules extends TableRules {
       if (style == MahjongStyle.sanma && k >= 19 && k <= 25) continue;
       if (c[k] >= 4) continue;
       c[k]++;
-      final ok = mjComplete(List.of(c), need) || (openSets(s, p) == 0 && mjSevenPairs(c));
+      final ok = mjComplete(List.of(c), need) || (openSets(s, p) == 0 && (mjSevenPairs(c) || (riichiLike && mjKokushi(c))));
       c[k]--;
       if (ok) return true;
     }
@@ -744,6 +845,11 @@ class MahjongRules extends TableRules {
         if (riverBase + p < s.piles.length) s.piles[riverBase + p].add(t);
         s.vars[9] &= ~(1 << p);
         if (s.vars.length > 11) s.vars[11] = 0;
+        if (s.vars.length > 14) {
+          s.vars[14] = 0;
+          // İppatsu: riichi atışında açılır, kendi bir sonraki atışında kapanır.
+          s.vars[13] = a.kind == 6 ? s.vars[13] | (1 << p) : s.vars[13] & ~(1 << p);
+        }
         if (a.kind == 6) s.vars[4] |= 1 << p;
         s.vars[1] = p;
         s.vars[2] = 0;
@@ -751,11 +857,14 @@ class MahjongRules extends TableRules {
         _nextClaim(s);
       case 9:
         if (s.vars[0] == 1) {
-          _win(s, p, -1, winValue(s, p, null, selfDraw: true));
+          final v = winValue(s, p, null, selfDraw: true);
+          if (riichiLike && s.vars.length > 12 && s.vars[6] > 0) s.vars[12] = riichiFu(s, p, s.vars[6] - 1, selfDraw: true);
+          _win(s, p, -1, v);
         } else {
           final t = s.piles[1].removeLast();
           final v = winValue(s, p, t, selfDraw: false);
           h.add(t);
+          if (riichiLike && s.vars.length > 12) s.vars[12] = riichiFu(s, p, t, selfDraw: false);
           _win(s, p, s.vars[1], v);
         }
       case 2:
@@ -777,10 +886,12 @@ class MahjongRules extends TableRules {
         s.turn = p;
         s.vars[0] = 1;
         if (a.kind != 4 && s.vars.length > 11) s.vars[11] = 1;
+        if (s.vars.length > 14) s.vars[13] = 0; // alım ippatsu'yu bozar
         if (a.kind == 4 && !_draw(s, p)) {
           s.over = true;
           return;
         }
+        if (a.kind == 4 && s.vars.length > 14) s.vars[14] = 1;
         h.sort();
       case 7 || 8:
         for (final x in a.cards) {
@@ -795,10 +906,12 @@ class MahjongRules extends TableRules {
           final i = cs.indexOf(k * 100 + 2);
           cs[i] = k * 100 + 3;
         }
+        if (s.vars.length > 14) s.vars[13] = 0;
         if (!_draw(s, p)) {
           s.over = true;
           return;
         }
+        if (s.vars.length > 14) s.vars[14] = 1; // rinshan
         h.sort();
     }
   }
