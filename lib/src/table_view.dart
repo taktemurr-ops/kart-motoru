@@ -482,7 +482,7 @@ class _TableViewState extends State<TableHandView> {
 
   Widget _mySeat() {
     final active = s.turn == me && !s.over;
-    return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+    return FittedBox(fit: BoxFit.scaleDown, child: Row(mainAxisSize: MainAxisSize.min, children: [
       SeatAvatar(name: tableSeatName(ctx, me, me, s.seats), seat: 0, active: active, size: 30),
       const SizedBox(width: 4),
       SeatNameTag(text: active ? Strings.tx(ctx.lang, 'Sıra sende', 'Your turn') : tableSeatName(ctx, me, me, s.seats), active: active, maxWidth: 180),
@@ -490,7 +490,7 @@ class _TableViewState extends State<TableHandView> {
       SeatPill('${rules.finalScores(s)[me]}', icon: Icons.star_rounded),
       if (s.captured[me].isNotEmpty)
         Padding(padding: const EdgeInsets.only(left: 3), child: SeatPill('${s.captured[me].length}', icon: Icons.layers_rounded)),
-    ]);
+    ]));
   }
 
   Widget _pile(int i, double cw) {

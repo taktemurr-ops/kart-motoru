@@ -277,16 +277,17 @@ class TableSeat extends StatelessWidget {
     );
     final info = Wrap(spacing: 3, runSpacing: 3, alignment: WrapAlignment.center, children: pills);
     final fan = cards == null ? null : CardBackFan(count: cards!, style: style, cardW: side ? 17 : 19);
+    // Kısa ekranda ve büyük yazıda koltuk sığmazsa orantılı küçülür.
     return Semantics(
       label: name,
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
+      child: FittedBox(fit: BoxFit.scaleDown, child: Column(mainAxisSize: MainAxisSize.min, children: [
         if (fan != null && !side) Padding(padding: const EdgeInsets.only(bottom: 2), child: fan),
         avatar,
         label,
         if (pills.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: info),
         if (fan != null && side) Padding(padding: const EdgeInsets.only(top: 4), child: fan),
         if (extra != null) extra!,
-      ]),
+      ])),
     );
   }
 }
@@ -325,13 +326,14 @@ class SuitText extends StatelessWidget {
   final TextStyle style;
   final bool onLight;
   final TextAlign? align;
-  const SuitText(this.text, {super.key, required this.style, this.onLight = false, this.align});
+  final int maxLines;
+  const SuitText(this.text, {super.key, required this.style, this.onLight = false, this.align, this.maxLines = 1});
 
   static const _syms = ['♠', '♥', '♦', '♣'];
 
   @override
   Widget build(BuildContext context) {
-    if (!_syms.any(text.contains)) return Text(text, style: style, textAlign: align, maxLines: 1, overflow: TextOverflow.ellipsis);
+    if (!_syms.any(text.contains)) return Text(text, style: style, textAlign: align, maxLines: maxLines, overflow: TextOverflow.ellipsis);
     final size = (style.fontSize ?? 14) * 0.95;
     final spans = <InlineSpan>[];
     var buf = StringBuffer();
@@ -362,7 +364,7 @@ class SuitText extends StatelessWidget {
       ));
     }
     if (buf.isNotEmpty) spans.add(TextSpan(text: buf.toString()));
-    return Text.rich(TextSpan(style: style, children: spans), textAlign: align, maxLines: 1);
+    return Text.rich(TextSpan(style: style, children: spans), textAlign: align, maxLines: maxLines, overflow: TextOverflow.ellipsis);
   }
 }
 
@@ -403,7 +405,8 @@ class SuitTag extends StatelessWidget {
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if (icon != null) ...[Icon(icon, size: 16, color: kStudioText), const SizedBox(width: 4)],
           Flexible(
-            child: SuitText(text, style: const TextStyle(color: kStudioText, fontWeight: FontWeight.w800, fontSize: 13)),
+            child: SuitText(text,
+                maxLines: 3, align: TextAlign.center, style: const TextStyle(color: kStudioText, fontWeight: FontWeight.w800, fontSize: 13)),
           ),
         ]),
       );
