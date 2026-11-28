@@ -224,6 +224,60 @@ void main() {
       expect(rules.quick(s, SeededRandom(1)).kind, 0);
     });
 
+    group('Riichi yaku ve ödeme', () {
+      const rules = MahjongRules(MahjongStyle.riichi);
+      TableState rs(List<int> kinds) {
+        final used = <int, int>{};
+        final hand = [
+          for (final k in kinds) mj(k, used.update(k, (v) => v + 1, ifAbsent: () => 0)),
+        ];
+        final s = TableState(seats: 4, hands: [<int>[], hand, <int>[], <int>[]], piles: [
+          [for (var i = 0; i < 40; i++) mj(30, 3)],
+          <int>[],
+          for (var p = 0; p < 12; p++) <int>[],
+        ], vars: List.filled(12, 0));
+        s.vars[3] = 33; // dora: elde olmayan beyaz ejder
+        return s;
+      }
+
+      int ron(List<int> kinds, int winKind) {
+        final s = rs(kinds);
+        return rules.winValue(s, 1, mj(winKind, 3), selfDraw: false);
+      }
+
+      test('ittsu (kapalı 2)', () {
+        expect(ron([0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 26], 26), 2);
+      });
+      test('sanshoku + tanyao (2 + 1)', () {
+        expect(ron([1, 2, 3, 10, 11, 12, 19, 20, 21, 5, 6, 7, 13], 13), 3);
+      });
+      test('iipeikou + tanyao (1 + 1)', () {
+        expect(ron([1, 1, 2, 2, 3, 3, 13, 14, 15, 23, 24, 25, 22], 22), 2);
+      });
+      test('chanta (kapalı 2) ve junchan (kapalı 3)', () {
+        expect(ron([0, 1, 2, 15, 16, 17, 24, 25, 26, 9, 10, 11, 27], 27), 2);
+        expect(ron([0, 1, 2, 15, 16, 17, 24, 25, 26, 9, 10, 11, 8], 8), 3);
+      });
+      test('yaku yoksa kazanılamaz', () {
+        // 123p 456s 789m 111p? → 123p 456s 789m 222s + kuzey çifti: yaku yok (ron, kapalı, tanki).
+        expect(ron([0, 1, 2, 12, 13, 14, 24, 25, 26, 10, 10, 10, 30], 30), -1);
+      });
+      test('kendi çekiş ödemesi: çocukta doğu yarı, diğerleri çeyrek; doğuda herkes üçte bir', () {
+        final s = rs([0]);
+        s.over = true;
+        s.vars[5] = 2;
+        s.vars[8] = 1;
+        s.scores[1] = 3; // 1 han
+        expect(rules.matchPoints(s), [-500, 1100, -300, -300]);
+        final d = rs([0]);
+        d.over = true;
+        d.vars[5] = 1;
+        d.vars[8] = 1;
+        d.scores[0] = 3;
+        expect(rules.matchPoints(d), [1500, -500, -500, -500]);
+      });
+    });
+
     test('sanma: 1 karakter göstergesinin dorası 9 karakter', () {
       const rules = MahjongRules(MahjongStyle.sanma);
       for (var seed = 1; seed < 400; seed++) {

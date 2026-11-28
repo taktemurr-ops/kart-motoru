@@ -652,8 +652,9 @@ extension _OkeyTable on _TableViewState {
         () {
           final owner = o.meldOwner(s, i);
           final col = owner < 0 ? Colors.white54 : _seatInk[_rel(owner) % 4];
-          final add = sel == null ? null : _okFind(legal, 3, [sel], target: i);
-          final hinted = _hint != null && _hint!.kind == 3 && _hint!.target == i;
+          // Okeyi alma (gerçek taşı okeyin yerine koy) işlemeden önce gelir.
+          final add = sel == null ? null : (_okFind(legal, 4, [sel], target: i) ?? _okFind(legal, 3, [sel], target: i));
+          final hinted = _hint != null && (_hint!.kind == 3 || _hint!.kind == 4) && _hint!.target == i;
           final tiles = ms[i].length == 2 ? ms[i] : okeyMeldOrder(ms[i], _okKind, wrap: _o101 == null);
           Widget box(bool over) => AnimatedContainer(
                 duration: const Duration(milliseconds: 180),
@@ -672,9 +673,9 @@ extension _OkeyTable on _TableViewState {
                 ]),
               );
           return DragTarget<int>(
-            onWillAcceptWithDetails: (d) => _okFind(legal, 3, [d.data], target: i) != null,
+            onWillAcceptWithDetails: (d) => (_okFind(legal, 4, [d.data], target: i) ?? _okFind(legal, 3, [d.data], target: i)) != null,
             onAcceptWithDetails: (d) {
-              final a = _okFind(legal, 3, [d.data], target: i);
+              final a = _okFind(legal, 4, [d.data], target: i) ?? _okFind(legal, 3, [d.data], target: i);
               if (a != null) _okAct(a, [d.data]);
             },
             builder: (c, cand, _) => GestureDetector(
@@ -898,7 +899,7 @@ extension _OkeyTable on _TableViewState {
         info = '${okt(_lang, 'opened')} ✓${pen > 0 ? '  ·  ${okt(_lang, 'penalty')} $pen' : ''}';
       } else {
         final (v, np) = _okOpenProgress();
-        info = '${okt(_lang, 'opening')} $v/101  ·  ${kt(_lang, 'pairs')} $np/5';
+        info = '${okt(_lang, 'opening')} $v/${o.openNeed(s)}  ·  ${kt(_lang, 'pairs')} $np/${o.pairNeed(s)}';
       }
     }
     return SizedBox(
@@ -962,6 +963,14 @@ extension _OkeyTable on _TableViewState {
               selected: _selected.length >= 2,
               hinted: _hint == lay,
               onPressed: () => _okAct(lay, _selected.length >= 2 ? _selected.toList() : null)));
+        }
+        final takeJ = _selected.length == 1 ? _okFind(legal, 4, [_selected.first]) : (_selected.isEmpty ? legal.where((a) => a.kind == 4).firstOrNull : null);
+        if (takeJ != null) {
+          items.add(StudioChoice(
+              label: okt(_lang, 'takeOkey'),
+              selected: _selected.length == 1,
+              hinted: _hint == takeJ,
+              onPressed: () => _okAct(takeJ, _selected.length == 1 ? [_selected.first] : null)));
         }
         if (_selected.length == 1) {
           final add = legal.where((a) => a.kind == 3).map((a) => _okFind([a], 3, [_selected.first])).whereType<TAction>().toList();
