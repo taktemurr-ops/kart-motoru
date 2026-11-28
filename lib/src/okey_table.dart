@@ -1092,7 +1092,7 @@ extension _OkeyTable on _TableViewState {
               ]),
               if (hand.isNotEmpty) ...[
                 const SizedBox(height: 3),
-                Wrap(spacing: 1, runSpacing: 2, children: [for (final t in hand) _okTile(t, tw)]),
+                Wrap(textDirection: TextDirection.ltr, spacing: 1, runSpacing: 2, children: [for (final t in hand) _okTile(t, tw)]),
               ],
             ]),
           ),
