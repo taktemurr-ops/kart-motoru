@@ -541,7 +541,8 @@ class _TrickViewState extends State<TrickHandView> {
   }
 
   Widget _mySeat() {
-    final active = s.turn == me && s.phase != TrickPhase.over && _pending == null;
+    // Briç'te açık el bensem sırayı eşim oynar: "Sıra sende" görünmez.
+    final active = s.turn == me && _ctl(me) == me && s.phase != TrickPhase.over && _pending == null;
     // Dar ekranda ve büyük yazıda satır sığmazsa küçülür.
     return FittedBox(fit: BoxFit.scaleDown, child: Row(mainAxisSize: MainAxisSize.min, children: [
       SeatAvatar(name: _seatName(me), seat: 0, active: active, size: 30),
@@ -562,7 +563,8 @@ class _TrickViewState extends State<TrickHandView> {
     final legal = playing ? rules.legalPlays(s, seat).toSet() : const <KCard>{};
     final w = mine ? (side ? 24.0 : 30.0) : 18.0;
     return ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: mine && !side ? 300 : 190),
+      // Yan koltukta dar ve çok satırlı: ortadaki el alanının üstüne taşmaz.
+      constraints: BoxConstraints(maxWidth: side ? (mine ? 136 : 118) : (mine ? 300 : 190)),
       child: Padding(
         padding: const EdgeInsets.only(top: 4),
         child: Wrap(spacing: mine ? 2 : 1, runSpacing: 2, alignment: WrapAlignment.center, children: [

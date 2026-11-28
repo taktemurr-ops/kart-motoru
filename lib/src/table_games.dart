@@ -39,7 +39,7 @@ class PistiRules extends TableRules {
   @override
   List<PileView> get pileViews => const [
         PileView('Deste', 'Stock', faceUp: false),
-        PileView('Masa', 'Table'),
+        PileView('Masa', 'Table', hiddenUnder: true),
       ];
 
   @override

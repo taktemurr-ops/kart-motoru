@@ -566,6 +566,20 @@ class _TableViewState extends State<TableHandView> {
       body = Wrap(spacing: pv.maxShown > 12 ? 2 : 4, runSpacing: 4, alignment: WrapAlignment.center, children: [
         for (final c in show) _card(c, small, up: pv.faceUp),
       ]);
+    } else if (rules.tileStyle == kTileCard) {
+      // Kart masası: yığın gerçek bir deste gibi görünsün — açık yığında
+      // (Pişti'nin masası, atık) son kartlar hafif dönük üst üste, kapalı
+      // destede kalınlık.
+      final depth = math.min(p.length - 1, pv.faceUp ? 3 : 4);
+      const angles = [0.0, -0.10, 0.13, -0.05];
+      body = Stack(clipBehavior: Clip.none, children: [
+        for (var k = depth; k >= 1; k--)
+          pv.faceUp
+              // Pişti'de alttakiler kapalı: masadaki ilk kapalı kartlar görünmesin.
+              ? Transform.rotate(angle: angles[k], child: _card(p[p.length - 1 - k], cw, up: !pv.hiddenUnder))
+              : Transform.translate(offset: Offset(k * 1.6, k * 1.6), child: _card(p.last, cw, up: false)),
+        _card(p.last, cw, up: pv.faceUp),
+      ]);
     } else {
       body = Stack(clipBehavior: Clip.none, children: [
         if (p.length > 1) Transform.translate(offset: const Offset(3, 3), child: _card(p[p.length - 2], cw, up: pv.faceUp)),

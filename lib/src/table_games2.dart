@@ -791,7 +791,10 @@ class ThirtyOneRules extends TableRules {
   }
 
   @override
-  List<int> finalScores(TableState s) => [for (final h in s.hands) handValue(h)];
+  /// Ekranda puan: üçlü (30½) 30 yazılır; kazananı [utility]/[matchPoints]
+  /// yarım puanla belirler.
+  @override
+  List<int> finalScores(TableState s) => [for (final h in s.hands) isTrips(h) && handValue(h) < 31 ? 30 : handValue(h)];
 
   /// Kazanan üçlüyü (30½) de hesaba katar.
   @override
