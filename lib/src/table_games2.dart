@@ -548,12 +548,11 @@ class CheatRules extends TableRules {
   TAction quick(TableState s, SeededRandom r) {
     final l = legalActions(s);
     if (s.vars[2] >= 0) {
-      // Herkesin görebildiği bilgiyle itiraz: elimdekilerle birlikte o
-      // değerden dörtten fazla kart söylendiyse kesin yalan; atan elini
-      // bitirdiyse (yoksa kazanır) itiraz et; aksi hâlde nadiren.
+      // Elimdekilerle birlikte o değerden dörtten fazla kart söylendiyse
+      // kesin yalan: itiraz et. Aksi hâlde eski sezgi (çok kart ya da şans).
       final claimed = s.vars[0] == 1 ? 13 : s.vars[0] - 1;
       final mine = s.hands[s.turn].where((c) => rankOf(c) == claimed).length;
-      if (mine + s.vars[1] > 4 || s.hands[s.vars[2]].isEmpty || r.chance(0.06)) return const TAction(2);
+      if (mine + s.vars[1] > 4 || s.vars[1] >= 3 || r.chance(0.15)) return const TAction(2);
     }
     final truthful = l.where((a) => a.kind == 0 && a.cards.every((c) => rankOf(c) == s.vars[0])).toList();
     if (truthful.isNotEmpty) return truthful.last;
