@@ -6,7 +6,7 @@ void main() {
   final games = <String, TableGameRules>{
     'gin': TableGameRules(gameId: 'gin', rulesFor: (_) => const GinRummyRules()),
     'remi': TableGameRules(gameId: 'remi', rulesFor: (_) => const RummyRules()),
-    'konken': TableGameRules(gameId: 'konken', aiScale: 0.5, rulesFor: (_) => const RummyRules(players: 3, handSize: 13, decks: 2, openMin: 51)),
+    'konken': TableGameRules(gameId: 'konken', aiScale: 0.5, rulesFor: (_) => const KonkenRules()),
     'asamali': TableGameRules(
         gameId: 'asamali', aiScale: 0.4, rulesFor: (d) => RummyRules(players: 3, handSize: 10, contract: d <= 3 ? const [false, false] : (d <= 6 ? const [false, true] : const [true, true]))),
     'kanasta': TableGameRules(gameId: 'kanasta', rulesFor: (_) => const CanastaRules()),

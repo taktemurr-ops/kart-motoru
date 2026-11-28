@@ -446,7 +446,8 @@ class _TableViewState extends State<TableHandView> {
     final k = cards.length;
     final perRow = (k + 1) ~/ 2;
     final ts = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6);
-    final cw = math.min(70.0, math.min(w / (perRow * 0.62 + 0.7), h * 0.1 / ts));
+    final cap = rules.tileStyle == kTileCard && w > 700 ? math.min(96.0, h * 0.11) : 70.0;
+    final cw = math.min(cap, math.min(w / (perRow * 0.62 + 0.7), h * 0.1 / ts));
     Widget row(int from, int to) => SizedBox(
           height: cw * 1.4 + 10,
           child: LayoutBuilder(builder: (context, c2) {
@@ -647,8 +648,11 @@ class _TableViewState extends State<TableHandView> {
       // Büyük yazıda üst/alt yazı satırları uzar: taşlar biraz küçülür ki
       // kısa ekranda (320x568) alt sıra kesilmesin.
       final ts = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6);
-      final cw = math.min(72.0, math.min(w / (n * 0.62 + 0.6), h * 0.15 / ts));
-      final pw = math.min(64.0, w * 0.14);
+      // Tablette (geniş ekran) kart masasında kartlar ve yığınlar büyür ki
+      // masa boş görünmesin; taş oyunları (masa QA'sı) değişmez.
+      final big = rules.tileStyle == kTileCard && w > 700;
+      final cw = math.min(big ? math.min(112.0, h * 0.14) : 72.0, math.min(w / (n * 0.62 + 0.6), h * 0.15 / ts));
+      final pw = big ? math.min(100.0, h * 0.125) : math.min(64.0, w * 0.14);
       return Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),

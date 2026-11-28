@@ -129,7 +129,7 @@ void main() {
     _Case('oyun-belot', TrickGameRules(gameId: 'oyun-belot', rulesFor: (_) => const BeloteRules()), (c) => TrickView(ctx: c)),
     _Case('oyun-pisti', TableGameRules(gameId: 'oyun-pisti', rulesFor: (_) => const PistiRules()), (c) => TableView(ctx: c)),
     _Case('oyun-konken',
-        TableGameRules(gameId: 'oyun-konken', rulesFor: (_) => const RummyRules(players: 3, handSize: 13, decks: 2, openMin: 51)),
+        TableGameRules(gameId: 'oyun-konken', rulesFor: (_) => const KonkenRules(), aiScale: 0.5),
         (c) => TableView(ctx: c)),
     _Case('oyun-durak', TableGameRules(gameId: 'oyun-durak', rulesFor: (_) => const DurakRules()), (c) => TableView(ctx: c)),
     _Case('oyun-bric-benzeri-whist', TrickGameRules(gameId: 'oyun-bric-benzeri-whist', rulesFor: (_) => const WhistRules()), (c) => TrickView(ctx: c)),

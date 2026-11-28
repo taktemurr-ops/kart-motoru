@@ -51,7 +51,9 @@ final _table = <String, TableRules>{
   'cribbage': const CribbageRules(),
   'durak': const DurakRules(),
   'kart-remi': const RummyRules(),
-  'konken': const RummyRules(players: 3, handSize: 13, decks: 2, openMin: 51),
+  'konken': const KonkenRules(),
+  'konken-51-4joker': const KonkenRules(openMin: 51, jokers: 4, handSize: 13, players: 3),
+  'remi-51': const RummyRules(players: 3, handSize: 13, decks: 2, openMin: 51),
   'asamali-remi': const RummyRules(players: 3, handSize: 10, contract: [false, true]),
   'gin-remi': const GinRummyRules(),
   'kanasta': const CanastaRules(),
@@ -124,7 +126,7 @@ TableState _playTable(TableRules rules, int seed, List<String> errors) {
   final s = rules.deal(deck, seed % rules.seats);
   final total = deck.length;
   var guard = 0;
-  final limit = rules is CheatRules ? 1500 : 6000;
+  const limit = 6000;
   while (!s.over && guard++ < limit) {
     final legal = rules.legalActions(s);
     if (legal.isEmpty) {
@@ -138,9 +140,7 @@ TableState _playTable(TableRules rules, int seed, List<String> errors) {
     }
     rules.apply(s, a);
   }
-  // Blöf: iki hızlı (en kolay) bot birbirinin yanlış itirazlarıyla dengede
-  // kalır; oyunu oyuncu ya da güçlü bot bitirir (bölüm doğrulaması bunu sınar).
-  if (!s.over && rules is! CheatRules) errors.add('seed $seed: oyun bitmedi ($guard hamle)');
+  if (!s.over) errors.add('seed $seed: oyun bitmedi ($guard hamle)');
   final sc = rules.finalScores(s);
   if (sc.any((x) => x.abs() > 100000)) errors.add('seed $seed: absürt puan $sc');
   final back = TableState.fromJson(s.serialize());
