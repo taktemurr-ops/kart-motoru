@@ -584,22 +584,51 @@ class _TableViewState extends State<TableHandView> {
           // Kart masası: rakipler masanın çevresinde (avatar, ad, kapalı kart
           // yelpazesi, puan), yığınlar ortada.
           Expanded(child: _cardTable(pw)),
-        if (buttons.isNotEmpty)
+        if (buttons.isNotEmpty && rules.actionsAsBacks)
+          // Komşunun elinden kart çekme: kapalı kartlara dokunarak.
+          SizedBox(
+            height: pw * 1.4 + 12,
+            child: Center(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Row(children: [
+                  for (final a in buttons)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: Semantics(
+                        button: true,
+                        label: rules.actionLabel(a, ctx.lang),
+                        child: GestureDetector(
+                          onTap: () => _human(a),
+                          child: _card(0, pw * 0.9, up: false, hl: _hint == a),
+                        ),
+                      ),
+                    ),
+                ]),
+              ),
+            ),
+          )
+        else if (buttons.isNotEmpty)
           SizedBox(
             height: 52,
-            child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), children: [
-              for (final a in buttons)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                  child: Center(
-                    child: StudioChoice(
-                      hinted: _hint == a,
-                      onPressed: () => _human(a),
-                      label: rules.actionLabel(a, ctx.lang),
+            child: Center(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                child: Row(children: [
+                  for (final a in buttons)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: StudioChoice(
+                        hinted: _hint == a,
+                        onPressed: () => _human(a),
+                        label: rules.actionLabel(a, ctx.lang),
+                      ),
                     ),
-                  ),
-                ),
-            ]),
+                ]),
+              ),
+            ),
           ),
         if (rules.tileStyle != kTileCard) _badge(me) else _mySeat(),
         const SizedBox(height: 4),

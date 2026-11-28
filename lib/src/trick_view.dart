@@ -630,6 +630,7 @@ class _TrickViewState extends State<TrickHandView> {
     Widget c(String t, TextStyle st, {TextAlign a = TextAlign.center}) =>
         Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4), child: Text(t, style: st, textAlign: a));
     final order = [for (var k = 0; k < s.seats; k++) (me + k) % s.seats];
+    final bids = rules.hasBidding && !rules.cardBidding(s);
     return StudioBoardPanel(
       margin: const EdgeInsets.all(14),
       padding: const EdgeInsets.all(16),
@@ -657,7 +658,7 @@ class _TrickViewState extends State<TrickHandView> {
               children: [
                 TableRow(children: [
                   c(Strings.tx(lang, 'Oyuncu', 'Player'), head, a: TextAlign.start),
-                  if (rules.hasBidding) c(Strings.tx(lang, 'İhale', 'Bid'), head),
+                  if (bids) c(Strings.tx(lang, 'İhale', 'Bid'), head),
                   c(Strings.tx(lang, 'El', 'Tricks'), head),
                   c(low ? Strings.tx(lang, 'Ceza', 'Penalty') : Strings.tx(lang, 'Puan', 'Score'), head),
                 ]),
@@ -681,7 +682,7 @@ class _TrickViewState extends State<TrickHandView> {
                           ),
                         ),
                       ]),
-                      if (rules.hasBidding)
+                      if (bids)
                         FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Row(mainAxisSize: MainAxisSize.min, children: [

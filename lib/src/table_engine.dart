@@ -157,6 +157,10 @@ abstract class TableRules {
   /// Ekranda kısa durum.
   String status(TableState s, String lang) => '';
 
+  /// Kartsız hamleler kapalı kart olarak gösterilsin (ör. Papaz Kaçtı'da
+  /// komşunun elinden kart çekmek).
+  bool get actionsAsBacks => false;
+
   /// Hamleden sonra masada kısa süre büyük yazıyla gösterilecek olay (ör.
   /// Pişti'de "Pişti!"); null: yok.
   String? moveBanner(TableState before, TableState after, int seat, String lang) => null;

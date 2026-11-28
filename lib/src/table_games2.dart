@@ -200,6 +200,9 @@ class OldMaidRules extends TableRules {
   const OldMaidRules();
 
   @override
+  bool get actionsAsBacks => true;
+
+  @override
   int get seats => 3;
 
   static final _maid = makeCard(13, kSpades);
