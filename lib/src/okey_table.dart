@@ -744,7 +744,10 @@ extension _OkeyTable on _TableViewState {
             painter: _FeltMotif(th),
             child: Padding(
               padding: const EdgeInsets.all(6),
-              child: Column(children: [
+              // Masa düzeni fiziksel: sağdan sola dillerde de "sol" oyuncu solda.
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: Column(children: [
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   tl,
                   Expanded(child: Center(child: _okSeat(top, maxW: wide ? 160 : 130))),
@@ -763,6 +766,7 @@ extension _OkeyTable on _TableViewState {
                   br,
                 ]),
               ]),
+              ),
             ),
           ),
         ),
@@ -839,10 +843,16 @@ extension _OkeyTable on _TableViewState {
       ),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         _okRackHeader(cols * (tw + 2)),
-        Row(mainAxisSize: MainAxisSize.min, children: [for (var c = 0; c < cols; c++) slot(c)]),
-        ledge(),
-        Row(mainAxisSize: MainAxisSize.min, children: [for (var c = 0; c < cols; c++) slot(cols + c)]),
-        ledge(),
+        // Istakada taşlar her dilde soldan sağa (seriler 1-2-3 okunur).
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(mainAxisSize: MainAxisSize.min, children: [for (var c = 0; c < cols; c++) slot(c)]),
+            ledge(),
+            Row(mainAxisSize: MainAxisSize.min, children: [for (var c = 0; c < cols; c++) slot(cols + c)]),
+            ledge(),
+          ]),
+        ),
       ]),
     );
   }

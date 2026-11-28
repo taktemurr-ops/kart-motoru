@@ -130,7 +130,14 @@ extension _SeatTable on _TableViewState {
             decoration: BoxDecoration(
               gradient: RadialGradient(center: const Alignment(0, -0.1), radius: 1.05, colors: th.felt, stops: const [0, 0.62, 1]),
             ),
-            child: CustomPaint(painter: _FeltMotif(th), child: Padding(padding: const EdgeInsets.all(6), child: child)),
+            child: CustomPaint(
+              painter: _FeltMotif(th),
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                // Masa düzeni fiziksel: sağdan sola dillerde de "sol" oyuncu solda.
+                child: Directionality(textDirection: TextDirection.ltr, child: child),
+              ),
+            ),
           ),
         ),
       );
@@ -180,7 +187,7 @@ extension _SeatTable on _TableViewState {
     final th = tw * rules.tileAspect;
     return SizedBox(
       height: th + 14,
-      child: Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+      child: Row(textDirection: TextDirection.ltr, mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
         for (final c in cards)
           Padding(
             padding: EdgeInsets.only(left: c == drawn ? tw * 0.4 : 1, right: 1),
