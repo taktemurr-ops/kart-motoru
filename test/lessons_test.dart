@@ -52,7 +52,7 @@ void main() {
   });
 
   test('puan soruları oyunun kendi puanlamasıyla', () {
-    expect(mjHandValue(MahjongStyle.riichi, kHanHand), 5); // tek renk 3 + ejder 1 + tsumo 1
+    expect(mjHandValue(MahjongStyle.riichi, kHanHand), 7); // tek renk 3 + ittsu 2 + ejder 1 + tsumo 1
     expect(mjHandValue(MahjongStyle.hongKong, kFanHand), 8); // tsumo, kapalı, hepsi üçlü 3, doğu x2, çiçeksiz
     expect(mjHandValue(MahjongStyle.classic, kFanHand), 7);
     expect(mjWinning([...kWaitHand, mjTile(mjKindOf('3p'), 1)]), isTrue);
