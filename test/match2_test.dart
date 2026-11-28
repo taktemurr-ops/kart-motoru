@@ -451,14 +451,14 @@ void main() {
       expect(plan.outcome(m), 2);
     });
 
-    test('101 Okey: 9 el, ceza toplamı en az olan kazanır; deste biterse yalnız okey cezası', () {
+    test('101 Okey: 9 el, ceza toplamı en az olan kazanır; el puanı ceza olarak yazılır', () {
       const r = Okey101Rules();
       expect(r.matchFormat.deals, 9);
       expect(r.matchFormat.lowWins, isTrue);
       expect(identical(r.rulesForMatch(2, const []), r), isTrue);
       final s = r.deal(r.deck(), 0);
-      final jokers = [for (final h in s.hands) h.where((t) => okeyMeaning(t, r.kind(s)) < 0).length * 101];
-      expect(r.matchPoints(s), jokers);
+      // Deste bitişi ve kimse açmamışsa el yazılmaz (bkz. rules_okey_test).
+      expect(r.matchPoints(s), [0, 0, 0, 0]);
       s.hands[2].clear();
       s.scores.setAll(0, [-202, -40, 101, -12]);
       expect(r.matchPoints(s), [202, 40, -101, 12]);
@@ -509,7 +509,7 @@ void main() {
       expect(r.matchPoints(s), [-3900, 3900, 0, 0]);
       s.vars[8] = 1;
       s.scores.setAll(0, [-3, 9, -3, -3]);
-      expect(r.matchPoints(s), [-1300, 3900, -1300, -1300]);
+      expect(r.matchPoints(s), [-2000, 4000, -1000, -1000]); // çocuk kendi çekiş: doğu yarı, diğerleri çeyrek
     });
 
     test('klasik ve Hong Kong dört rüzgâr turu, Riichi hanchan', () {
