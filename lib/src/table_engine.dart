@@ -157,6 +157,10 @@ abstract class TableRules {
   /// Ekranda kısa durum.
   String status(TableState s, String lang) => '';
 
+  /// Hamleden sonra masada kısa süre büyük yazıyla gösterilecek olay (ör.
+  /// Pişti'de "Pişti!"); null: yok.
+  String? moveBanner(TableState before, TableState after, int seat, String lang) => null;
+
   /// Hızlı politika (yapay zekâ benzetimleri için). Varsayılan rastgele.
   TAction quick(TableState s, SeededRandom r) {
     final l = legalActions(s);

@@ -178,7 +178,7 @@ class _TableViewState extends State<TableHandView> {
         if (mt != null) unawaited(mt.send('${rules.legalActions(s).indexOf(act)}', asSeat: seat));
       }
       final before = s.captured.fold<int>(0, (a, c) => a + c.length);
-      rules.apply(s, act);
+      _apply(act);
       final after = s.captured.fold<int>(0, (a, c) => a + c.length);
       ctx.sfx(after > before ? Sfx.coin : Sfx.place);
       setState(() {});
@@ -189,6 +189,24 @@ class _TableViewState extends State<TableHandView> {
       _end();
     } else {
       setState(_maybeCover);
+    }
+  }
+
+  /// Masadaki olay yazısı (ör. "Pişti!").
+  String? _banner;
+  int _bannerKey = 0;
+
+  void _apply(TAction a) {
+    final seat = s.turn;
+    final before = s.copy();
+    rules.apply(s, a);
+    final b = rules.moveBanner(before, s, seat, ctx.lang);
+    if (b != null) {
+      _banner = '${tableSeatName(ctx, seat, me, s.seats)}: $b';
+      final k = ++_bannerKey;
+      Future<void>.delayed(const Duration(milliseconds: 1500), () {
+        if (mounted && _bannerKey == k) setState(() => _banner = null);
+      });
     }
   }
 
@@ -203,7 +221,7 @@ class _TableViewState extends State<TableHandView> {
     _undo.add(s.serialize());
     final who = s.turn;
     final before = s.captured[who].length;
-    rules.apply(s, a);
+    _apply(a);
     ctx.sfx(s.captured[who].length > before ? Sfx.coin : Sfx.place);
     setState(() {
       _hint = null;
@@ -399,6 +417,18 @@ class _TableViewState extends State<TableHandView> {
             child: Center(child: SingleChildScrollView(child: piles)),
           ),
         ),
+        if (_banner != null)
+          Align(
+            alignment: const Alignment(0, 0.55),
+            child: TweenAnimationBuilder<double>(
+              key: ValueKey(_bannerKey),
+              tween: Tween(begin: 0.4, end: 1),
+              duration: const Duration(milliseconds: 380),
+              curve: Curves.elasticOut,
+              builder: (_, v, child) => Transform.scale(scale: v, child: child),
+              child: BannerText(_banner!),
+            ),
+          ),
       ]);
     });
   }

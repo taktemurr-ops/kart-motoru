@@ -1,1 +1,1 @@
-oyun-konken,oyun-durak,oyun-bric-benzeri-whist,oyun-oh-hell,oyun-briscola,oyun-sueca,oyun-euchre,oyun-klaverjas,oyun-jass,oyun-pinokl,oyun-koyun-basi,oyun-tarneeb,oyun-baloot,oyun-hokm,oyun-yirmi-dokuz,oyun-bezik,oyun-tarok,oyun-doppelkopf
+oyun-pisti,oyun-baloot,oyun-hearts,oyun-scopa,oyun-papaz-kacti,oyun-gin-remi,oyun-kanasta,oyun-31,oyun-baskan

@@ -94,6 +94,13 @@ class PistiRules extends TableRules {
     }
   }
 
+  @override
+  String? moveBanner(TableState before, TableState after, int seat, String lang) {
+    if (after.vars[1 + seat] <= before.vars[1 + seat]) return null;
+    final jack = after.last != null && after.last!.cards.isNotEmpty && rankOf(after.last!.cards.first) == 11;
+    return jack ? Strings.tx(lang, 'Vale Piştisi! +20', 'Jack Pişti! +20') : Strings.tx(lang, 'Pişti! +10', 'Pişti! +10');
+  }
+
   int cardPoints(KCard c) {
     if (c == makeCard(2, kClubs)) return 2;
     if (c == makeCard(10, kDiamonds)) return 3;

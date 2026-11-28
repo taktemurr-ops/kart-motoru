@@ -411,7 +411,7 @@ class _TrickViewState extends State<TrickHandView> {
     final mine = s.tricks[0] + (rules.partnerships ? s.tricks[2] : 0);
     _summary(RoundResult(
       won: won,
-      score: math.max(0, (rules.utility(s, 0) * 10).round() + mine * 20 + (won ? 300 : 0)),
+      score: math.max(0, (rules.utility(s, 0).clamp(-100.0, 100.0) * 10).round() + mine * 20 + (won ? 300 : 0)),
       stars: TrickGameRules.stars(won: won, hints: _hints, undos: _undos),
       seconds: _seconds,
       moves: s.played.length,
@@ -620,7 +620,10 @@ class _TrickViewState extends State<TrickHandView> {
 
   Widget _summaryPanel() {
     final r = _pending!;
-    final sc = rules.handScores(s);
+    // Gerçek oyun puanı (maç puanı); bazı oyunların el puanı yapay zekâ için
+    // kodlanmıştır.
+    final low = rules.matchFormat?.lowWins ?? false;
+    final sc = rules.matchFormat != null ? rules.matchPoints(s) : rules.handScores(s);
     final lang = ctx.lang;
     const head = TextStyle(color: kStudioTextDim, fontSize: 12, fontWeight: FontWeight.w700);
     const cell = TextStyle(color: kStudioText, fontSize: 15, fontWeight: FontWeight.w800);
@@ -644,7 +647,8 @@ class _TrickViewState extends State<TrickHandView> {
             if (rules.status(s, lang).isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 2),
-                child: Text(rules.status(s, lang), style: const TextStyle(color: kStudioTextDim, fontWeight: FontWeight.w600)),
+                child: SuitText(rules.status(s, lang),
+                    align: TextAlign.center, style: const TextStyle(color: kStudioTextDim, fontWeight: FontWeight.w600)),
               ),
             const SizedBox(height: 10),
             Table(
@@ -655,7 +659,7 @@ class _TrickViewState extends State<TrickHandView> {
                   c(Strings.tx(lang, 'Oyuncu', 'Player'), head, a: TextAlign.start),
                   if (rules.hasBidding) c(Strings.tx(lang, 'İhale', 'Bid'), head),
                   c(Strings.tx(lang, 'El', 'Tricks'), head),
-                  c(Strings.tx(lang, 'Puan', 'Score'), head),
+                  c(low ? Strings.tx(lang, 'Ceza', 'Penalty') : Strings.tx(lang, 'Puan', 'Score'), head),
                 ]),
                 for (final p in order)
                   TableRow(
@@ -686,7 +690,7 @@ class _TrickViewState extends State<TrickHandView> {
                           ]),
                         ),
                       c('${s.tricks[p]}', cell),
-                      c('${sc[p]}', cell.copyWith(color: sc[p] < 0 ? const Color(0xFFFF8A80) : kStudioText)),
+                      c('${sc[p]}', cell.copyWith(color: (low ? sc[p] > 0 : sc[p] < 0) ? const Color(0xFFFF8A80) : kStudioText)),
                     ],
                   ),
               ],
@@ -750,7 +754,7 @@ class _TrickViewState extends State<TrickHandView> {
             child: Wrap(spacing: 6, runSpacing: 4, alignment: WrapAlignment.center, children: [
               if (status.isNotEmpty) SuitTag(icon: s.declarer >= 0 ? Icons.gavel_rounded : Icons.flag_rounded, text: status),
               // Eşli oyunlarda takımların aldığı el.
-              if (rules.partnerships && s.seats == 4)
+              if (rules.partnerships && s.seats == 4 && !status.contains(Strings.tx(ctx.lang, 'Biz', 'Us')))
                 StudioTag(
                   icon: Icons.groups_rounded,
                   text: '${Strings.tx(ctx.lang, 'Biz', 'Us')} ${s.tricks[me] + s.tricks[s.partnerOf(me)]}'

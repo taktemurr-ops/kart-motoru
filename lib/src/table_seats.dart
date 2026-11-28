@@ -366,6 +366,26 @@ class SuitText extends StatelessWidget {
   }
 }
 
+/// Masada beliren büyük olay yazısı (ör. "Pişti!").
+class BannerText extends StatelessWidget {
+  final String text;
+  const BannerText(this.text, {super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(colors: [Color(0xFFFFE08A), Color(0xFFFFB347)]),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: Colors.white, width: 2),
+          boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 12, offset: Offset(0, 4))],
+        ),
+        child: Text(text,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Color(0xFF3A1E05), fontSize: 22, fontWeight: FontWeight.w900)),
+      );
+}
+
 /// Masa üstü bilgi hapı (renk simgeleri çizilir).
 class SuitTag extends StatelessWidget {
   final String text;
