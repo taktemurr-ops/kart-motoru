@@ -253,9 +253,9 @@ void main() {
     // İlk sıra 0. koltukta: 31 sn içinde tek bir tur (çek + at) bitmeli, ikinci
     // eylem için süre baştan başlamamalı.
     // 4 oyuncu da ilgilenmiyor: 1. sıra yalnız taş atar, sonrakiler çek + at.
-    // Tur başına 30 sn: ~128 sn'de en az 1 + 3×2 = 7 hamle (eylem başına süre
-    // olsaydı ~210 sn gerekirdi).
-    for (var i = 0; i < 4 * 128; i++) {
+    // Maç biçimi ekranı 15 sn bekler. Tur başına 30 sn: ~150 sn'de en az
+    // 1 + 3×2 = 7 hamle (eylem başına süre olsaydı ~225 sn gerekirdi).
+    for (var i = 0; i < 4 * 150; i++) {
       await tester.pump(const Duration(milliseconds: 250));
     }
     expect(rig.t.moveCount, greaterThanOrEqualTo(7));
