@@ -425,9 +425,26 @@ extension _OkeyTable on _TableViewState {
     );
   }
 
+  /// Rakibin ıstakası: taş sırtları yelpazesi (taş sayısını gösterir).
+  Widget _okFan(int n, double maxW) {
+    if (n == 0) return const SizedBox(height: 4);
+    const bw = 11.0, bh = 15.0;
+    final step = math.min(6.0, (maxW - bw - 6) / math.max(1, n - 1));
+    return Padding(
+      padding: const EdgeInsets.only(top: 3),
+      child: SizedBox(
+        width: bw + step * (n - 1),
+        height: bh,
+        child: Stack(children: [
+          for (var i = 0; i < n; i++) Positioned(left: i * step, child: _okMiniBack()),
+        ]),
+      ),
+    );
+  }
+
   Widget _okMiniBack() => SizedBox(
-        width: 10,
-        height: 14,
+        width: 11,
+        height: 15,
         child: CustomPaint(painter: _OkTileP(0, false, _style, false, false, false)),
       );
 
@@ -438,7 +455,8 @@ extension _OkeyTable on _TableViewState {
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxW),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        _okAvatar(seat, maxW < 90 ? 36 : 42),
+        _okAvatar(seat, maxW < 90 ? 40 : 46),
+        if (seat != me) _okFan(s.hands[seat].length, maxW),
         const SizedBox(height: 2),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
@@ -690,7 +708,7 @@ extension _OkeyTable on _TableViewState {
     final bl = _okCorner(seatAt(n - 1), ct, legal, takeSpot: true);
     final br = _okCorner(me, ct, legal, mySpot: true);
     final centre = Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-      _okCenter(tw.clamp(28.0, 54.0), legal),
+      _okCenter((tw * 1.25).clamp(30.0, 60.0), legal),
       if (_o101 != null) ...[
         const SizedBox(height: 8),
         Flexible(child: SingleChildScrollView(child: _okMelds(mw, legal))),
@@ -807,11 +825,72 @@ extension _OkeyTable on _TableViewState {
         boxShadow: const [BoxShadow(color: Colors.black45, blurRadius: 10, offset: Offset(0, 4))],
       ),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
+        _okRackHeader(cols * (tw + 2)),
         Row(mainAxisSize: MainAxisSize.min, children: [for (var c = 0; c < cols; c++) slot(c)]),
         ledge(),
         Row(mainAxisSize: MainAxisSize.min, children: [for (var c = 0; c < cols; c++) slot(cols + c)]),
         ledge(),
       ]),
+    );
+  }
+
+  /// Istakanın üst şeridi: Seri diz / Çift diz ve 101'de açış durumu.
+  Widget _okRackHeader(double width) {
+    Widget btn(String label, IconData icon, VoidCallback? onTap) => Semantics(
+          button: true,
+          label: label,
+          excludeSemantics: true,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: onTap,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 30),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF4A2C16),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE8C49A).withValues(alpha: 0.6)),
+                ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(icon, size: 15, color: const Color(0xFFFFE6C4)),
+                  const SizedBox(width: 4),
+                  Text(label, style: const TextStyle(color: Color(0xFFFFF1DC), fontWeight: FontWeight.w800, fontSize: 12.5)),
+                ]),
+              ),
+            ),
+          ),
+        );
+    String info = '';
+    final o = _o101;
+    if (o != null) {
+      if (o.opened(s, me)) {
+        final pen = o.inPlayPenalty(s, me);
+        info = '${okt(_lang, 'opened')} ✓${pen > 0 ? '  ·  ${okt(_lang, 'penalty')} $pen' : ''}';
+      } else {
+        final (v, np) = _okOpenProgress();
+        info = '${okt(_lang, 'opening')} $v/101  ·  ${kt(_lang, 'pairs')} $np/5';
+      }
+    }
+    return SizedBox(
+      width: width,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 4, bottom: 2),
+        child: Row(children: [
+          btn(okt(_lang, 'runs'), Icons.view_week_rounded, _cover ? null : () => _okArrange(false)),
+          const SizedBox(width: 6),
+          btn(okt(_lang, 'pairs'), Icons.drag_indicator_rounded, _cover ? null : () => _okArrange(true)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(info,
+                textAlign: TextAlign.end,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Color(0xFFFFF1DC), fontWeight: FontWeight.w800, fontSize: 12)),
+          ),
+        ]),
+      ),
     );
   }
 
@@ -827,10 +906,7 @@ extension _OkeyTable on _TableViewState {
 
   Widget _okActions(List<TAction> legal) {
     final o = _o101;
-    final items = <Widget>[
-      StudioChoice(label: okt(_lang, 'runs'), icon: Icons.view_week_rounded, onPressed: _cover ? null : () => _okArrange(false)),
-      StudioChoice(label: okt(_lang, 'pairs'), icon: Icons.drag_indicator_rounded, onPressed: _cover ? null : () => _okArrange(true)),
-    ];
+    final items = <Widget>[];
     final drawPhase = legal.isNotEmpty && s.vars[0] == 0;
     final playPhase = legal.isNotEmpty && s.vars[0] == 1;
     if (drawPhase) {
@@ -843,13 +919,14 @@ extension _OkeyTable on _TableViewState {
         final o5 = legal.where((a) => a.kind == 5).toList();
         final o6 = legal.where((a) => a.kind == 6).toList();
         final (v, np) = _okOpenProgress();
+        if (o5.isEmpty && o6.isEmpty && playPhase) items.add(_okInfo('${okt(_lang, 'opening')}: $v/101'));
         if (o5.isNotEmpty) {
           items.add(StudioChoice(label: '${kt(_lang, 'openHand')} · $v', selected: true, hinted: _hint == o5.first, onPressed: () => _okAct(o5.first)));
         }
         if (o6.isNotEmpty) {
           items.add(StudioChoice(label: '${kt(_lang, 'openHand')}: ${kt(_lang, 'pairs')} ($np)', hinted: _hint == o6.first, onPressed: () => _okAct(o6.first)));
         }
-        if (o5.isEmpty && o6.isEmpty) items.add(_okInfo('${okt(_lang, 'opening')}: $v/101 · ${kt(_lang, 'pairs')} $np/5'));
+
       } else if (playPhase) {
         final lay = _okLayAction(legal);
         if (lay != null) {
@@ -1071,10 +1148,11 @@ extension _OkeyTable on _TableViewState {
       final cols = rules is Okey101Rules ? 13 : 11;
       _syncRack(cols);
       final ts = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6);
-      final rackMax = wide ? math.min(w * 0.72, 1000.0) : w - 8;
+      final rackMax = wide ? math.min(w * 0.7, 1000.0) : w - 8;
       var tw = (rackMax - 16) / cols - 2;
-      tw = math.min(tw, ((h * (wide ? 0.32 : 0.25)) / ts - 30) / 2 / rules.tileAspect - 9);
-      tw = tw.clamp(18.0, 62.0);
+      // İstaka (iki sıra + üst şerit) ekranın en çok ~%30'u.
+      tw = math.min(tw, ((h * (wide ? 0.3 : 0.3)) / ts - 62) / 2 / rules.tileAspect - 9);
+      tw = tw.clamp(18.0, 58.0);
       return Stack(children: [
         Column(children: [
           _okTopBar(),
@@ -1084,7 +1162,7 @@ extension _OkeyTable on _TableViewState {
             _CoverCard(
               text: ctx.t('pass_device', {'p': ctx.seatName(_shown)}),
               sub: ctx.t('tap_when_ready'),
-              height: (tw * rules.tileAspect + 9) * 2 + 16,
+              height: (tw * rules.tileAspect + 9) * 2 + 52,
               onTap: () => _set(() => _cover = false),
             )
           else

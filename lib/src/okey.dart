@@ -1101,10 +1101,14 @@ class Okey101Rules extends OkeyRules {
       final o5 = l.where((a) => a.kind == 5);
       if (o5.isNotEmpty) return o5.first;
       // Çiftle açmak cezayı ikiye katlar: yalnız çiftler gerçekten güçlüyse.
+      // Okeyle tamamlanan çiftler sayılır ama okeyi harcar; seriyle açmaya
+      // yakınsa beklenir.
       final o6 = l.where((a) => a.kind == 6);
       if (o6.isNotEmpty) {
-        final np = pairsIn(s, h).length;
-        if (np >= 6 || (np >= 5 && stock <= 8)) return o6.first;
+        final ps = pairsIn(s, h);
+        final natural = ps.where((g) => g.every((t) => okeyMeaning(t, kind(s)) >= 0)).length;
+        final setV = bestGroups(s, h).$2;
+        if (natural >= 5 || (ps.length >= 6 && natural >= 4 && setV < 70) || (ps.length >= 5 && stock <= 6 && setV < 90)) return o6.first;
       }
     } else {
       final lay = l.where((a) => a.kind == 2).toList()..sort((a, b) => b.cards.length.compareTo(a.cards.length));

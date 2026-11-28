@@ -48,7 +48,7 @@ const _mjRed = Color(0xFFC8322B), _mjGreen = Color(0xFF1E7D4F), _mjBlue = Color(
 
 void _text(Canvas c, String t, Offset o, double size, Color color, {FontWeight w = FontWeight.w800}) {
   final tp = TextPainter(
-    text: TextSpan(text: t, style: TextStyle(fontSize: size, color: color, fontWeight: w, height: 1)),
+    text: TextSpan(text: t, style: TextStyle(fontFamily: 'Roboto', fontSize: size, color: color, fontWeight: w, height: 1)),
     textDirection: TextDirection.ltr,
   )..layout();
   tp.paint(c, o - Offset(tp.width / 2, tp.height / 2));

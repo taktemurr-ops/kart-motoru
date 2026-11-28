@@ -19,6 +19,7 @@ import 'package:kart_motoru/src/studio_chrome.dart';
 import 'package:studio_core/app/game_api.dart';
 import 'package:studio_core/core/game_rules.dart';
 import 'package:studio_core/core/level_plan.dart';
+import 'package:studio_core/core/rng.dart';
 
 final _out = Platform.environment['SHOTS_DIR'];
 final _log = <String>[];
@@ -181,6 +182,8 @@ Future<String> _humanRun(WidgetTester t, String name, GeneratedLevel gl, String 
     await t.pump(const Duration(milliseconds: 200));
     final act = find.byKey(const ValueKey('ok-hint-act'));
     if (act.evaluate().isNotEmpty) {
+      await t.ensureVisible(act.first);
+      await t.pump(const Duration(milliseconds: 50));
       await t.tap(act.first, warnIfMissed: false);
       await t.pump(const Duration(milliseconds: 150));
       continue;
@@ -205,6 +208,8 @@ Future<String> _humanRun(WidgetTester t, String name, GeneratedLevel gl, String 
     for (final label in ['${okt(lang, 'lay')} (', okt(lang, 'add'), '${kt(lang, 'finish')} ✓', okt(lang, 'discardBtn')]) {
       final f = find.descendant(of: find.byType(StudioChoice), matching: find.textContaining(label));
       if (f.evaluate().isNotEmpty) {
+        await t.ensureVisible(f.first);
+        await t.pump(const Duration(milliseconds: 50));
         await t.tap(f.first, warnIfMissed: false);
         await t.pump(const Duration(milliseconds: 150));
         break;
@@ -250,6 +255,47 @@ void main() {
     final r = games[g]!;
     return r.build(LevelPlanner(gameId: r.gameId, optionalMechanics: const []).spec(n));
   }
+
+  test('101 Okey: bot istatistiği (açış türü, bitiş, ceza)', () {
+    const rules = Okey101Rules();
+    var sets = 0, pairs = 0, out = 0, okeyOut = 0, hands = 0, pen = 0, opensTotal = 0;
+    var plays = 0, penalties = 0, takes = 0;
+    final sw = Stopwatch()..start();
+    for (var seed = 1; seed <= 40; seed++) {
+      final gl = lv('101', seed * 37);
+      final st = (gl.puzzle as TableLevel).start.copy();
+      final r = SeededRandom(seed);
+      var guard = 0;
+      while (!st.over && guard++ < 2000) {
+        final a = rules.quick(st, r);
+        if (!rules.legalActions(st).contains(a)) {
+          _log.add('YASADIŞI HAMLE seed=$seed kind=${a.kind}');
+          break;
+        }
+        if (a.kind == 5) sets++;
+        if (a.kind == 6) pairs++;
+        if (a.kind == 1 && a.target == 1) takes++;
+        if (a.kind == 0) {
+          plays++;
+          if (rules.discardPenalty(st, a.cards.first)) penalties++;
+        }
+        rules.apply(st, a);
+      }
+      hands++;
+      if (st.hands.any((h) => h.isEmpty)) out++;
+      if (st.hands.any((h) => h.isEmpty) && st.piles[1].isNotEmpty && okeyMeaning(st.piles[1].last, rules.kind(st)) < 0) okeyOut++;
+      for (var p = 0; p < 4; p++) {
+        if (rules.opened(st, p)) opensTotal++;
+        pen += -rules.finalScores(st)[p];
+      }
+    }
+    final line = '101 istatistik: $hands el, seri/grup açış $sets, çift açış $pairs, açan $opensTotal/${hands * 4}, '
+        'bitirilen $out (okeyle $okeyOut), atıktan alma $takes, atış $plays, cezalı atış $penalties, ort. ceza ${pen ~/ (hands * 4)}, ${sw.elapsedMilliseconds}ms';
+    _log.add(line);
+    // ignore: avoid_print
+    print(line);
+    expect(penalties, 0);
+  }, skip: skip);
 
   testWidgets('101 Okey: oyuncu oynar (1, 2, 3, 5, 10) ve botlar', (t) async {
     _size(t, _phone);
