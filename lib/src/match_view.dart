@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:studio_core/app/game_api.dart';
 import 'package:studio_core/app/services/audio.dart';
+import 'package:studio_core/app/turn_clock.dart';
 import 'package:studio_core/core/game_rules.dart';
 import 'package:studio_core/core/level_plan.dart';
 import 'package:studio_core/core/rng.dart';
@@ -105,8 +106,31 @@ class _MatchViewState extends State<MatchView> {
       m.secs++;
       // Çevrimiçi: seçim bekleyen koltuk düştüyse ev sahibi onun yerine seçer.
       if (net != null && (phase == _Phase.choose || phase == _Phase.mode) && m.secs % 3 == 0) _next();
+      if (net != null) _onlineWaits();
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _next(resume: true));
+  }
+
+  /// Çevrimiçi masada seçim ekranları sonsuza dek beklemez: ev sahibi oyun
+  /// biçimini 15 sn'de seçmezse tam maç başlar; seçim sırası bendeyse sıra
+  /// süresi dolunca yapay zekâ seçer (eskiden ilgilenmeyen oyuncu masayı
+  /// kilitliyordu).
+  _Phase? _waitPhase;
+  int _waitSecs = 0;
+
+  void _onlineWaits() {
+    if (_waitPhase != phase) {
+      _waitPhase = phase;
+      _waitSecs = 0;
+      return;
+    }
+    _waitSecs++;
+    if (phase == _Phase.mode && m.mode < 0 && (net?.isHost ?? false) && _waitSecs >= 15) {
+      _setMode(1);
+    } else if (phase == _Phase.choose && m.choice < 0 && _waitSecs >= TurnClock.seconds) {
+      final c = plan.chooser(m);
+      if (c == me && _isLocal(c)) _pick(plan.aiOption(m, SeededRandom(mixSeed([m.seed, m.dealt, 77]))));
+    }
   }
 
   @override
@@ -278,6 +302,14 @@ class _MatchViewState extends State<MatchView> {
     if (n != null) unawaited(n.finish(out < 0 ? -1 : out, iWon: won));
     setState(() => phase = _Phase.over);
     _persist();
+    // Çevrimiçi: son puan tablosu bir süre gösterilir, sonra sonuç ekranı
+    // (Rövanş düğmesi orada) kendiliğinden açılır.
+    if (n != null) {
+      _auto?.cancel();
+      _auto = Timer(const Duration(seconds: 12), () {
+        if (mounted && phase == _Phase.over) _finish();
+      });
+    }
   }
 
   bool _iWon(int out) {
@@ -472,7 +504,13 @@ class _MatchViewState extends State<MatchView> {
               ]),
             ),
           ),
-          Text(_formatLine(), style: const TextStyle(color: kStudioTextDim, fontSize: 11.5, fontWeight: FontWeight.w600)),
+          // Dar ekranda (telefon) uzun biçim satırı taşıyordu: kısalır.
+          Flexible(
+            child: Text(_formatLine(),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: kStudioTextDim, fontSize: 11.5, fontWeight: FontWeight.w600)),
+          ),
           const SizedBox(width: 4),
           const Icon(Icons.table_rows_rounded, size: 18, color: kStudioTextDim),
         ]),
