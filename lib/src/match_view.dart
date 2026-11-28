@@ -302,6 +302,14 @@ class _MatchViewState extends State<MatchView> {
     if (n != null) unawaited(n.finish(out < 0 ? -1 : out, iWon: won));
     setState(() => phase = _Phase.over);
     _persist();
+    // Çevrimiçi: son puan tablosu bir süre gösterilir, sonra sonuç ekranı
+    // (Rövanş düğmesi orada) kendiliğinden açılır.
+    if (n != null) {
+      _auto?.cancel();
+      _auto = Timer(const Duration(seconds: 12), () {
+        if (mounted && phase == _Phase.over) _finish();
+      });
+    }
   }
 
   bool _iWon(int out) {
