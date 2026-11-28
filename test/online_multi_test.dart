@@ -59,6 +59,12 @@ final _cases = [
       (c) => TableView(ctx: c)),
   _Case('Batak 3+1 bot', TrickGameRules(gameId: 'oyun-batak', rulesFor: (_) => const BatakRules()), 4, 3, (c) => TrickView(ctx: c)),
   _Case('King 2+2 bot', TrickGameRules(gameId: 'oyun-king', rulesFor: (_) => const KingRules()), 4, 2, (c) => TrickView(ctx: c)),
+  _Case('Trix 2+2 bot', TrixGameRules(gameId: 'oyun-trix'), 4, 2,
+      (c) => c.generated.puzzle is TableLevel ? TableView(ctx: c) : TrickView(ctx: c)),
+  _Case('Snap 2 (gerçek zamanlı)', RealtimeRules(gameId: 'oyun-snap', kind: RtKind.snap), 2, 2, (c) => RealtimeView(ctx: c)),
+  _Case('Hız 2 (gerçek zamanlı)', RealtimeRules(gameId: 'oyun-hiz', kind: RtKind.speed), 2, 2, (c) => RealtimeView(ctx: c)),
+  _Case('Nertz 2 (gerçek zamanlı)', RealtimeRules(gameId: 'oyun-nertz', kind: RtKind.nertz), 2, 2, (c) => RealtimeView(ctx: c)),
+  _Case('Kemps 4 (gerçek zamanlı)', RealtimeRules(gameId: 'oyun-kemps', kind: RtKind.kemps), 4, 4, (c) => RealtimeView(ctx: c)),
 ];
 
 /// Masadaki istemcilerin ekranları (yan yana); null: uygulaması kapalı.
@@ -124,6 +130,7 @@ Future<_Rig> _open(WidgetTester tester, _Case c, {String lang = 'tr', List<Strin
   tester.view.physicalSize = Size(420.0 * c.humans, 820);
   addTearDown(tester.view.reset);
   TurnClock.seconds = 1;
+  RealtimeView.autopilot = true;
   final t = await OnlineTestTable.open(gameId: c.rules.gameId, seats: c.seats, humans: c.humans, names: names);
   final spec = LevelPlanner(gameId: c.rules.gameId, optionalMechanics: const []).run(GameModeId.online, t.seed, difficulty: 4);
   final gl = c.rules.build(spec);
@@ -144,16 +151,22 @@ Future<void> _play(WidgetTester tester, _Rig rig, {int maxSeconds = 7200, Future
     if (at != null && ms % 1000 == 0) await at(ms ~/ 1000);
   }
   expect(rig.done, isTrue, reason: '${rig.c.name}: maç ${maxSeconds}s içinde bitmedi (hamle: ${rig.t.moveCount})');
-  // Herkes aynı kazananı görür: kazanan/kaybeden bayrakları masa sonucuyla tutarlı.
+  // Ayrışma denetimi: iki cihaz aynı maçı gördüyse en çok bir taraf kazanır
+  // (eşli oyunlarda bir takım: en çok iki insan).
   final w = rig.t.winner;
   expect(w, greaterThanOrEqualTo(-1));
+  final winners = [for (final r in rig.results) if (r != null && r.won) r].length;
+  expect(winners, lessThanOrEqualTo(rig.c.seats == 4 && rig.c.humans == 4 ? 2 : 1), reason: '${rig.c.name}: cihazlar farklı kazanan gördü');
   expect(tester.takeException(), isNull);
   await tester.pumpWidget(const SizedBox());
   await tester.pump(const Duration(seconds: 5));
 }
 
 void main() {
-  tearDown(() => TurnClock.seconds = 30);
+  tearDown(() {
+    TurnClock.seconds = 30;
+    RealtimeView.autopilot = false;
+  });
 
   for (final c in _cases) {
     testWidgets('${c.name}: maç sonuna kadar, herkes aynı masayı görür', (tester) async {
@@ -210,5 +223,43 @@ void main() {
     final rig = await _open(tester, _cases[1], lang: 'ar', names: ['نسر', 'Mavi Tilki', '鷹', 'Ada']);
     rig.t.latency = const Duration(milliseconds: 40);
     await _play(tester, rig);
+  });
+
+  testWidgets('Snap: ev sahibi kopar, misafir devralır, ev sahibi geri döner', (tester) async {
+    final rig = await _open(tester, _cases.firstWhere((c) => c.name.startsWith('Snap')));
+    var dropped = false, back = false;
+    await _play(tester, rig, maxSeconds: 1200, at: (sec) async {
+      if (sec == 10 && !dropped) {
+        dropped = true;
+        rig.t.drop(0);
+      }
+      if (sec == 20 && !back) {
+        back = true;
+        await rig.t.back(0);
+      }
+    });
+  });
+
+  testWidgets('Hız: 60 ms gecikme ve Arapça masa', (tester) async {
+    final rig = await _open(tester, _cases.firstWhere((c) => c.name.startsWith('Hız')), lang: 'ar', names: ['نسر', 'Ada']);
+    rig.t.latency = const Duration(milliseconds: 60);
+    await _play(tester, rig, maxSeconds: 1200);
+  });
+
+  testWidgets('Okey: sıra süresi tur başına (çek + at aynı sürede)', (tester) async {
+    TurnClock.seconds = 30;
+    final rig = await _open(tester, _cases.firstWhere((c) => c.name.startsWith('Okey')));
+    TurnClock.seconds = 30;
+    // İlk sıra 0. koltukta: 31 sn içinde tek bir tur (çek + at) bitmeli, ikinci
+    // eylem için süre baştan başlamamalı.
+    // 4 oyuncu da ilgilenmiyor: 1. sıra yalnız taş atar, sonrakiler çek + at.
+    // Tur başına 30 sn: ~128 sn'de en az 1 + 3×2 = 7 hamle (eylem başına süre
+    // olsaydı ~210 sn gerekirdi).
+    for (var i = 0; i < 4 * 128; i++) {
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+    expect(rig.t.moveCount, greaterThanOrEqualTo(7));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
   });
 }

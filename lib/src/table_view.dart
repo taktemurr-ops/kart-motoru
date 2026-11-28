@@ -93,8 +93,18 @@ class _TableViewState extends State<TableHandView> {
     if (mounted) setState(() {});
   });
 
+  /// Süre dolunca başlayan otomatik sıra, sıra geçene kadar sürer (Okey'de
+  /// çek + at). Sıra süresi tur başınadır: aynı sıradaki ikinci eylem için
+  /// süre yeniden başlamaz (popüler uygulamalardaki gibi).
+  bool _autoTurn = false;
+
   void _armTurn() {
     if (_match != null && mounted && !_ended && !s.over && !_busy && _isLocal(s.turn) && s.turn == me && !_summary) {
+      if (_autoTurn) {
+        _autoTurn = false;
+        Future<void>.delayed(_pace, _turnTimeout);
+        return;
+      }
       if (!_turn.running) _turn.start(_turnTimeout);
     } else {
       _turn.stop();
@@ -272,12 +282,18 @@ class _TableViewState extends State<TableHandView> {
       ctx.sfx(Sfx.error);
       return;
     }
-    _turn.stop(byPlayer: !auto);
     unawaited(_match?.send('${legal.indexOf(a)}'));
     _undo.add(s.serialize());
     final who = s.turn;
     final before = s.captured[who].length;
     _apply(a);
+    if (s.over || s.turn != who) {
+      _turn.stop(byPlayer: !auto);
+      _autoTurn = false;
+    } else {
+      // Sıra hâlâ bende (ör. taş çektim, atacağım): süre işlemeye devam eder.
+      _autoTurn = auto;
+    }
     ctx.sfx(s.captured[who].length > before ? Sfx.coin : Sfx.place);
     setState(() {
       _hint = null;
