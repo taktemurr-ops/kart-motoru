@@ -96,12 +96,13 @@ class _SeatAvatarState extends State<SeatAvatar> with SingleTickerProviderStateM
       width: s + 10,
       height: s + 10,
       child: Stack(alignment: Alignment.center, children: [
+        // Dönen sıra halkası kendi katmanında: her karede yalnız halka yeniden
+        // çizilir, masanın tamamı (çuha, taşlar, kartlar) değil.
         if (widget.active)
-          AnimatedBuilder(
-            animation: _spin,
-            builder: (_, __) => CustomPaint(
+          RepaintBoundary(
+            child: CustomPaint(
               size: Size(s + 10, s + 10),
-              painter: _RingP(_spin.value, look.accent),
+              painter: _RingP(_spin, look.accent),
             ),
           ),
         face,
@@ -111,11 +112,12 @@ class _SeatAvatarState extends State<SeatAvatar> with SingleTickerProviderStateM
 }
 
 class _RingP extends CustomPainter {
-  final double t;
+  final Animation<double> anim;
   final Color c;
-  _RingP(this.t, this.c);
+  _RingP(this.anim, this.c) : super(repaint: anim);
   @override
   void paint(Canvas canvas, Size size) {
+    final t = anim.value;
     final r = (Offset.zero & size).deflate(2);
     canvas.drawCircle(r.center, r.width / 2, Paint()..color = const Color(0xFFFFD45A).withValues(alpha: 0.25));
     canvas.drawArc(
@@ -132,7 +134,7 @@ class _RingP extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _RingP o) => o.t != t;
+  bool shouldRepaint(covariant _RingP o) => o.anim != anim || o.c != c;
 }
 
 /// Küçük durum hapı (masada).
