@@ -235,7 +235,7 @@ void main() {
           [for (var i = 0; i < 40; i++) mj(30, 3)],
           <int>[],
           for (var p = 0; p < 12; p++) <int>[],
-        ], vars: List.filled(12, 0));
+        ], vars: List.filled(15, 0));
         s.vars[3] = 33; // dora: elde olmayan beyaz ejder
         return s;
       }
@@ -261,6 +261,41 @@ void main() {
       test('yaku yoksa kazanılamaz', () {
         // 123p 456s 789m 111p? → 123p 456s 789m 222s + kuzey çifti: yaku yok (ron, kapalı, tanki).
         expect(ron([0, 1, 2, 12, 13, 14, 24, 25, 26, 10, 10, 10, 30], 30), -1);
+      });
+      test('fu: pinfu ron 30 / tsumo 20, kapalı ron + doğu üçlüsü + kanchan 40, yedi çift 25', () {
+        final pin = rs([1, 2, 3, 4, 5, 6, 11, 12, 13, 23, 24, 25, 10, 10]);
+        expect(rules.riichiFu(pin, 1, pin.hands[1].firstWhere((t) => mjKind(t) == 4), selfDraw: false), 30);
+        expect(rules.riichiFu(pin, 1, pin.hands[1].firstWhere((t) => mjKind(t) == 4), selfDraw: true), 20);
+        final kan = rs([27, 27, 27, 1, 2, 3, 12, 13, 14, 23, 24, 25, 26, 26]);
+        expect(rules.riichiFu(kan, 1, kan.hands[1].firstWhere((t) => mjKind(t) == 2), selfDraw: false), 40);
+        final sp = rs([0, 0, 3, 3, 9, 9, 12, 12, 20, 20, 27, 27, 33, 33]);
+        expect(rules.riichiFu(sp, 1, sp.hands[1].first, selfDraw: false), 25);
+      });
+      test('fu ile ödeme: 1 han 40 fu çocuk ron 1300; 3 han 70 fu ve 4 han 40 fu mangan', () {
+        expect(MahjongRules.riichiPay(1, dealer: false, fu: 40), 1300);
+        expect(MahjongRules.riichiPay(3, dealer: false, fu: 70), 8000);
+        expect(MahjongRules.riichiPay(4, dealer: false, fu: 40), 8000);
+        expect(MahjongRules.riichiPay(2, dealer: true, fu: 25), 2400);
+        final s = rs([0]);
+        s.over = true;
+        s.vars[5] = 2;
+        s.vars[8] = 0;
+        s.vars[12] = 40;
+        s.scores.setAll(0, [-3, 3, 0, 0]);
+        expect(rules.matchPoints(s), [-1300, 1300, 0, 0]);
+      });
+      test('kokushi musou yakuman; ippatsu ve rinshan birer han', () {
+        expect(ron([0, 8, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33], 33), 13);
+        final base = [1, 2, 3, 4, 5, 6, 11, 12, 13, 23, 24, 25, 10];
+        final a = rs(base);
+        a.vars[4] = 1 << 1; // riichi
+        final v1 = rules.winValue(a, 1, mj(10, 3), selfDraw: false);
+        a.vars[13] = 1 << 1; // ippatsu
+        expect(rules.winValue(a, 1, mj(10, 3), selfDraw: false), v1 + 1);
+        final b = rs([...base, 10]);
+        final v2 = rules.winValue(b, 1, null, selfDraw: true);
+        b.vars[14] = 1; // kong sonrası çekiş
+        expect(rules.winValue(b, 1, null, selfDraw: true), v2 + 1);
       });
       test('kendi çekiş ödemesi: çocukta doğu yarı, diğerleri çeyrek; doğuda herkes üçte bir', () {
         final s = rs([0]);

@@ -863,6 +863,41 @@ extension _OkeyTable on _TableViewState {
     );
   }
 
+  /// 101 masa ayarını (artan açılış) uygula: çevrimiçi masada hep kapalı;
+  /// açılış merdiveni ancak kimse açmamışken değişir (el ortasında kural
+  /// değişmesin).
+  void _okHouseSync() {
+    OkeyHouseRules.load(() {
+      if (mounted) _set(() {});
+    });
+    final want = ctx.match == null && (OkeyHouseRules.progressive ?? false);
+    if (Okey101Rules.houseProgressive != want && s.vars[2] == 0) Okey101Rules.houseProgressive = want;
+  }
+
+  Future<void> _okHouseDialog() async {
+    var v = OkeyHouseRules.progressive ?? false;
+    await showDialog<void>(
+      context: context,
+      builder: (c) => StudioChrome(
+        child: StatefulBuilder(
+          builder: (c, setD) => AlertDialog(
+            title: Text(okt(_lang, 'houseRules')),
+            content: SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: v,
+              title: Text(okt(_lang, 'progressive')),
+              subtitle: Text(okt(_lang, 'progressiveB')),
+              onChanged: (x) => setD(() => v = x),
+            ),
+            actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(okt(_lang, 'continue')))],
+          ),
+        ),
+      ),
+    );
+    await OkeyHouseRules.save(v);
+    if (mounted) _set(() {});
+  }
+
   /// Istakanın üst şeridi: Seri diz / Çift diz ve 101'de açış durumu.
   Widget _okRackHeader(double width) {
     Widget btn(String label, IconData icon, VoidCallback? onTap) => Semantics(
@@ -893,6 +928,7 @@ extension _OkeyTable on _TableViewState {
         );
     String info = '';
     final o = _o101;
+    if (o != null) _okHouseSync();
     if (o != null) {
       if (o.opened(s, me)) {
         final pen = o.inPlayPenalty(s, me);
@@ -916,6 +952,23 @@ extension _OkeyTable on _TableViewState {
                 btn(okt(_lang, 'runs'), Icons.view_week_rounded, _cover ? null : () => _okArrange(false)),
                 const SizedBox(width: 6),
                 btn(okt(_lang, 'pairs'), Icons.drag_indicator_rounded, _cover ? null : () => _okArrange(true)),
+                if (o != null && ctx.match == null) ...[
+                  const SizedBox(width: 6),
+                  Semantics(
+                    button: true,
+                    label: okt(_lang, 'houseRules'),
+                    excludeSemantics: true,
+                    child: Material(
+                      color: const Color(0xFF4A2C16),
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: _okHouseDialog,
+                        child: const SizedBox(width: 30, height: 30, child: Icon(Icons.tune_rounded, size: 16, color: Color(0xFFFFE6C4))),
+                      ),
+                    ),
+                  ),
+                ],
               ]),
             ),
           ),
