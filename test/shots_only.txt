@@ -1,1 +1,1 @@
-oyun-batak,oyun-king,oyun-pisti,oyun-konken,oyun-kontrat-bric,oyun-euchre,oyun-31,oyun-blof,oyun-spider-solitaire,oyun-tarneeb
+oyun-pisti,oyun-kontrat-bric,oyun-blof,oyun-31,oyun-konken,oyun-king
