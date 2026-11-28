@@ -33,6 +33,12 @@ class TableLevel {
 /// rakipler; oyuncunun yerine oynayan güçlü yapay zekâ hedefi tutturabiliyorsa
 /// bölüm kabul edilir.
 class TableGameRules extends GameRules<TableLevel> {
+  /// Çevrimiçi kural sürümü: 2 — QA turu (28.11) kural düzeltmeleri (101,
+  /// Mahjong, Domino, Satranç tekrarı, Plakoto anne kuralı) eski sürümlerle
+  /// aynı masada ayrışmasın.
+  @override
+  int get onlineVersion => 2;
+
   @override
   final String gameId;
   final TableRules Function(int difficulty) rulesFor;
