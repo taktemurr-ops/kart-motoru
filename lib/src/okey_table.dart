@@ -140,6 +140,14 @@ extension _OkeyTable on _TableViewState {
 
   bool _okJoker(KCard t) => okeyMeaning(t, _okKind) < 0;
 
+  /// Göreli koltuğun masadaki yeri: 'right', 'across' (üst), 'left'.
+  String _posOf(int k) {
+    final n = s.seats;
+    if (n == 2) return 'across';
+    if (n == 3) return k == 1 ? 'right' : 'left';
+    return k == 1 ? 'right' : (k == 2 ? 'across' : 'left');
+  }
+
   List<TAction> _okLegal() {
     if (!(_isLocal(s.turn) && s.turn == me && !s.over && !_busy && !_cover && !_summary)) return const [];
     final key = s.serialize();
@@ -159,7 +167,7 @@ extension _OkeyTable on _TableViewState {
     if (k == 0) return okt(_lang, 'you');
     if (s.seats == 2) return okt(_lang, 'across');
     if (rules.partnerships && k == 2) return okt(_lang, 'partner');
-    return okt(_lang, k == 1 ? 'right' : (k == 2 ? 'across' : 'left'));
+    return okt(_lang, _posOf(k));
   }
 
   // ---- Istaka ----------------------------------------------------------------

@@ -9,7 +9,9 @@ import 'package:studio_core/core/rng.dart';
 import 'package:studio_core/core/strings.dart';
 
 import 'card_painter.dart';
+import 'domino.dart';
 import 'kart_texts.dart';
+import 'mahjong.dart';
 import 'okey.dart';
 import 'okey_texts.dart';
 import 'match_view.dart';
@@ -21,6 +23,7 @@ import 'table_engine.dart';
 import 'table_rules.dart';
 
 part 'okey_table.dart';
+part 'tile_table.dart';
 
 /// Sıra tabanlı masa oyunlarının ortak ekranı: rakip koltukları, ortadaki
 /// yığınlar, oyuncunun eli ve kartsız hamle düğmeleri.
@@ -414,8 +417,12 @@ class _TableViewState extends State<TableHandView> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      _tileTable ? _tileFrame(Builder(builder: _okeyBuild)) : FeltTable(child: Builder(builder: _build));
+  Widget build(BuildContext context) {
+    if (_tileTable) return _tileFrame(Builder(builder: _okeyBuild));
+    if (rules.tileStyle == kTileMahjong) return _seatFrame(Builder(builder: _mjBuild));
+    if (rules.tileStyle == kTileDomino) return _seatFrame(Builder(builder: _dmBuild));
+    return FeltTable(child: Builder(builder: _build));
+  }
 
   Widget _build(BuildContext context) {
     final legal = _isLocal(s.turn) && s.turn == me && !s.over && !_busy && !_cover ? rules.legalActions(s) : const <TAction>[];

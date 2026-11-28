@@ -870,8 +870,13 @@ class Okey101Rules extends OkeyRules {
       }
       return candidates(s, after).any((g) => g.contains(t) && g.length < after.length);
     }
-    final (gs, v) = openPlan(s, after, must: t);
-    if (v >= 101 && gs.fold<int>(0, (a, g) => a + g.length) < after.length) return true;
+    // Önce serbest en iyi açılış: 101'e varmıyorsa taşla da varmaz.
+    final (free, fv) = bestGroups(s, after);
+    if (fv >= 101) {
+      if (free.any((g) => g.contains(t)) && free.fold<int>(0, (a, g) => a + g.length) < after.length) return true;
+      final (gs, v) = openPlan(s, after, must: t);
+      if (v >= 101 && gs.fold<int>(0, (a, g) => a + g.length) < after.length) return true;
+    }
     final ps = pairsIn(s, after);
     return ps.length >= 5 && ps.length * 2 < after.length && ps.any((g) => g.contains(t));
   }
