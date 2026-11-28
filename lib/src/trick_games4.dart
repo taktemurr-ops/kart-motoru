@@ -781,7 +781,13 @@ class ContractBridgeRules extends TrickRules {
         _ => false,
       };
 
-  int doubled(TrickState s) => s.aux < 0 ? 0 : s.aux;
+  int doubled(TrickState s) => s.aux < 0 ? 0 : s.aux & 3;
+
+  /// [TrickState.aux] üst bitleri: her taraf ve her renk (♣ ♦ ♥ ♠ NT) için
+  /// o rengi taraftan İLK söyleyen koltuk (2 bit: söylendi mi, hangi eş).
+  /// Briçte ilan eden, son kontratın rengini tarafında ilk söyleyendir.
+  int _strainMask(TrickState s) => s.aux < 0 ? 0 : s.aux >> 2;
+  void _setAux(TrickState s, int dbl, int mask) => s.aux = dbl | (mask << 2);
 
   bool _canDouble(TrickState s, int seat) => s.contract > 0 && doubled(s) == 0 && seat % 2 != s.declarer % 2;
   bool _canRedouble(TrickState s, int seat) => s.contract > 0 && doubled(s) == 1 && seat % 2 == s.declarer % 2;
@@ -807,13 +813,20 @@ class ContractBridgeRules extends TrickRules {
   void applyBid(TrickState s, int seat, int bid) {
     super.applyBid(s, seat, bid);
     if (bid == double_ || bid == redouble) {
-      s.aux = bid == double_ ? 1 : 2;
+      _setAux(s, bid == double_ ? 1 : 2, _strainMask(s));
       s.extra = 0;
     } else if (bid > 0) {
+      final side = seat % 2;
+      final idx = (side * 5 + strain(bid)) * 2;
+      var mask = _strainMask(s);
+      if ((mask >> idx) & 1 == 0) {
+        mask |= 1 << idx;
+        if (seat >= 2) mask |= 1 << (idx + 1);
+      }
       s.contract = bid;
-      s.declarer = seat;
+      s.declarer = (mask >> (idx + 1)) & 1 == 1 ? side + 2 : side;
       s.extra = 0;
-      s.aux = 0;
+      _setAux(s, 0, mask);
     } else {
       s.extra++;
     }
@@ -870,7 +883,7 @@ class ContractBridgeRules extends TrickRules {
       // Herkes pas: dağıtan 1 kozsuz oynar.
       s.contract = 5;
       s.declarer = s.dealer;
-      s.aux = 0;
+      _setAux(s, 0, 0);
     }
     final su = _strainSuit[strain(s.contract)];
     s.trump = su;

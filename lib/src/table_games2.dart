@@ -205,8 +205,6 @@ class OldMaidRules extends TableRules {
   @override
   int get seats => 3;
 
-  static final _maid = makeCard(13, kSpades);
-
   @override
   List<KCard> deck() => buildDeck()..remove(makeCard(13, kClubs));
 
@@ -302,7 +300,14 @@ class OldMaidRules extends TableRules {
   }
 
   @override
-  List<int> finalScores(TableState s) => [for (var p = 0; p < 3; p++) s.hands[p].contains(_maid) ? -5 : (s.scores[p] < 0 ? 0 : s.scores[p])];
+  /// Sonda elinde kart kalan (tek papazla kalan) kaybeder: −5. Üç papazdan
+  /// hangisinin tek kalacağı eşleşmeye bağlıdır (yalnız maça papazı değil).
+  List<int> finalScores(TableState s) => [
+        for (var p = 0; p < 3; p++)
+          s.over && s.hands[p].isNotEmpty
+              ? -5
+              : (s.scores[p] < 0 ? 0 : s.scores[p])
+      ];
 
   @override
   String status(TableState s, String lang) => Strings.pick(_oddKing, lang);
@@ -663,8 +668,10 @@ class ThirtyOneRules extends TableRules {
         s.hands[seat].add(s.piles[1].removeLast());
         s.vars[0] = 1;
       case 3:
+        // Kapatanın kendi turu da [_endTurn]'de sayılır: diğer herkes
+        // (seats - 1 oyuncu) son bir kez oynar.
         s.vars[1] = seat;
-        s.vars[2] = 2;
+        s.vars[2] = seats;
         _endTurn(s, seat);
       default:
         s.hands[seat].remove(a.cards.first);

@@ -317,6 +317,29 @@ class RummyRules extends TableRules {
     return out;
   }
 
+  /// Açma barajlı remide (Konken, 51) atıktan alınan kart aynı turda
+  /// kullanılmak zorundadır: açmamış oyuncu onunla açmalı, açmış oyuncu onu
+  /// bir pere koymalı ya da işlemelidir.
+  bool get mustUseDiscard => openMin > 0;
+
+  /// Bu turda atıktan alınan kart (yoksa null): [TableState.vars] 3.
+  KCard? takenDiscard(TableState s) => s.vars[3] > 0 ? s.vars[3] - 1 : null;
+
+  /// Atığın üstündeki kart alınabilir mi?
+  bool canTakeDiscard(TableState s) {
+    if (s.piles[1].isEmpty) return false;
+    if (!mustUseDiscard) return true;
+    final p = s.turn;
+    final top = s.piles[1].last;
+    final h = [...s.hands[p], top];
+    if (!opened(s, p)) {
+      final (ms, v) = bestMeldSet(h, runMin: runMin, value: value);
+      return v >= openMin && ms.any((m) => m.contains(top));
+    }
+    if (enumerateMelds(h, runMin: runMin).any((m) => m.contains(top))) return true;
+    return melds(s).any((m) => isMeld([...m, top], runMin: runMin));
+  }
+
   @override
   List<TAction> legalActions(TableState s) {
     final p = s.turn;
@@ -324,7 +347,7 @@ class RummyRules extends TableRules {
     if (s.vars[0] == 0) {
       return [
         const TAction(1, [], 0),
-        if (s.piles[1].isNotEmpty) const TAction(1, [], 1),
+        if (canTakeDiscard(s)) const TAction(1, [], 1),
       ];
     }
     final out = <TAction>[];
@@ -341,6 +364,19 @@ class RummyRules extends TableRules {
           if (isMeld([...ms[i], c], runMin: runMin)) out.add(TAction(3, [c], i));
         }
       }
+    }
+    final taken = takenDiscard(s);
+    if (taken != null && h.contains(taken)) {
+      if (mustUseDiscard) {
+        // Alınan kart kullanılmadan başka hamle (ve atış) yok.
+        final use = out.where((a) => a.cards.contains(taken)).toList();
+        if (use.isNotEmpty) return use;
+      }
+      // Atıktan alınan kart aynı turda geri atılmaz.
+      for (final c in h) {
+        if (c != taken) out.add(TAction(0, [c]));
+      }
+      if (out.isNotEmpty) return out;
     }
     for (final c in h) {
       out.add(TAction(0, [c]));
@@ -369,7 +405,9 @@ class RummyRules extends TableRules {
     switch (a.kind) {
       case 1:
         if (a.target == 1 && s.piles[1].isNotEmpty) {
-          h.add(s.piles[1].removeLast());
+          final c = s.piles[1].removeLast();
+          h.add(c);
+          s.vars[3] = c + 1;
         } else {
           if (s.piles[0].isEmpty) _reshuffle(s);
           if (s.piles[0].isNotEmpty) h.add(s.piles[0].removeLast());
@@ -399,9 +437,10 @@ class RummyRules extends TableRules {
         h.remove(a.cards.first);
         s.piles[1].add(a.cards.first);
         s.vars[0] = 0;
+        s.vars[3] = 0;
         s.turn = (p + 1) % seats;
     }
-    if (h.isEmpty) _finish(s, p);
+    if (h.isEmpty && !s.over) _finish(s, p);
   }
 
   void _reshuffle(TableState s) {
@@ -444,10 +483,15 @@ class RummyRules extends TableRules {
     final p = s.turn;
     final h = s.hands[p];
     if (s.vars[0] == 0) {
-      if (s.piles[1].isNotEmpty && helps(h, s.piles[1].last, runMin)) return const TAction(1, [], 1);
+      if (canTakeDiscard(s) && helps(h, s.piles[1].last, runMin)) return const TAction(1, [], 1);
       return const TAction(1, [], 0);
     }
     final l = legalActions(s);
+    if (l.every((a) => a.kind != 0)) {
+      // Alınan kartı kullanmak zorunlu: en uzun per / açılış.
+      l.sort((a, b) => b.cards.length.compareTo(a.cards.length));
+      return l.first;
+    }
     final open = l.where((a) => a.kind == 5).toList();
     if (open.isNotEmpty) return open.first;
     final meld = l.where((a) => a.kind == 2).toList()..sort((a, b) => b.cards.length.compareTo(a.cards.length));
@@ -514,10 +558,13 @@ class GinRummyRules extends TableRules {
   List<TAction> legalActions(TableState s) {
     final h = s.hands[s.turn];
     if (s.vars[0] == 0) return [const TAction(1, [], 0), if (s.piles[1].isNotEmpty) const TAction(1, [], 1)];
+    // Atıktan alınan kart aynı turda geri atılamaz (vars 5: kart + 1).
+    final taken = s.vars[5] - 1;
     return [
-      for (final c in h) TAction(0, [c]),
       for (final c in h)
-        if (_loose([...h]..remove(c)).fold<int>(0, (a, x) => a + rummyValue(x)) <= 40 && deadwood([...h]..remove(c)) <= 10)
+        if (c != taken) TAction(0, [c]),
+      for (final c in h)
+        if (c != taken && _loose([...h]..remove(c)).fold<int>(0, (a, x) => a + rummyValue(x)) <= 40 && deadwood([...h]..remove(c)) <= 10)
           TAction(4, [c]),
     ];
   }
@@ -529,11 +576,14 @@ class GinRummyRules extends TableRules {
     s.lastSeat = p;
     s.last = a;
     if (a.kind == 1) {
-      h.add(a.target == 1 ? s.piles[1].removeLast() : s.piles[0].removeLast());
+      final c = a.target == 1 ? s.piles[1].removeLast() : s.piles[0].removeLast();
+      h.add(c);
+      s.vars[5] = a.target == 1 ? c + 1 : 0;
       _sort(h);
       s.vars[0] = 1;
       return;
     }
+    s.vars[5] = 0;
     h.remove(a.cards.first);
     s.piles[1].add(a.cards.first);
     if (a.kind == 4) {
@@ -608,7 +658,8 @@ class GinRummyRules extends TableRules {
       if (s.piles[1].isNotEmpty && helps(h, s.piles[1].last, 3)) return const TAction(1, [], 1);
       return const TAction(1, [], 0);
     }
-    final c = cheapDiscard(h, r, rummyValue, 3);
+    final taken = s.vars[5] - 1;
+    final c = cheapDiscard([for (final x in h) if (x != taken) x], r, rummyValue, 3);
     final rest = [...h]..remove(c);
     final looseValue = _loose(rest).fold<int>(0, (a, x) => a + rummyValue(x));
     if (looseValue <= 16 && deadwood(rest) <= 10 && r.chance(0.9)) return TAction(4, [c]);

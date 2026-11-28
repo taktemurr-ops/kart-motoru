@@ -251,11 +251,12 @@ class SpadesRules extends TrickRules {
     for (final p in [team, team + 2]) {
       final b = s.bids[p] ?? 0;
       if (b == 0) {
+        // Sıfır (nil): ayrı puanlanır; aldığı eller eşinin ihalesine sayılmaz.
         score += s.tricks[p] == 0 ? 100 : -100;
       } else {
         bid += b;
+        tricks += s.tricks[p];
       }
-      tricks += s.tricks[p];
     }
     if (bid > 0) score += tricks >= bid ? 10 * bid + (tricks - bid) : -10 * bid;
     return score;
