@@ -312,7 +312,7 @@ extension _SeatTable on _TableViewState {
                 if (top >= 0)
                   Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Expanded(child: Align(alignment: Alignment.topLeft, child: _mjExposed(top, mw * 0.8))),
-                    _ttSeat(top, maxW: wide ? 150 : 120),
+                    FittedBox(fit: BoxFit.scaleDown, child: _ttSeat(top, maxW: wide ? 150 : 120)),
                     Expanded(child: Align(alignment: Alignment.topRight, child: _mjRiver(top, mw * 0.85, wide ? 10 : 6))),
                   ]),
                 Expanded(
@@ -320,7 +320,7 @@ extension _SeatTable on _TableViewState {
                     if (left >= 0) side(left),
                     Expanded(
                       child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        _mjCentre(mw),
+                        Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: _mjCentre(mw))),
                         const SizedBox(height: 8),
                         Flexible(child: SingleChildScrollView(child: _mjRiver(me, mw, wide ? 12 : 7))),
                       ]),
@@ -497,9 +497,9 @@ extension _SeatTable on _TableViewState {
               ]),
               Expanded(
                 child: Row(children: [
-                  if (left >= 0) SizedBox(width: sideW, child: Center(child: _ttSeat(left, maxW: sideW, extra: extra(left)))),
+                  if (left >= 0) SizedBox(width: sideW, child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: _ttSeat(left, maxW: sideW, extra: extra(left))))),
                   Expanded(child: LayoutBuilder(builder: (c, lc) => _dmLine(lc.maxWidth, lc.maxHeight, legal))),
-                  if (right >= 0) SizedBox(width: sideW, child: Center(child: _ttSeat(right, maxW: sideW, extra: extra(right)))),
+                  if (right >= 0) SizedBox(width: sideW, child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: _ttSeat(right, maxW: sideW, extra: extra(right))))),
                 ]),
               ),
               _ttStatus(),

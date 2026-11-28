@@ -723,11 +723,12 @@ extension _OkeyTable on _TableViewState {
     final tr = n == 4 ? _okCorner(seatAt(1), ct, legal) : none();
     final bl = _okCorner(seatAt(n - 1), ct, legal, takeSpot: true);
     final br = _okCorner(me, ct, legal, mySpot: true);
+    // Kısa ekranda ve büyük yazıda parçalar taşmaz, küçülür.
     final centre = Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-      _okCenter((tw * 1.25).clamp(30.0, 60.0), legal),
+      Flexible(flex: 2, child: FittedBox(fit: BoxFit.scaleDown, child: _okCenter((tw * 1.25).clamp(30.0, 60.0), legal))),
       if (_o101 != null) ...[
         const SizedBox(height: 8),
-        Flexible(child: SingleChildScrollView(child: _okMelds(mw, legal))),
+        Flexible(flex: 5, child: SingleChildScrollView(child: _okMelds(mw, legal))),
       ],
     ]);
     return Container(
@@ -754,14 +755,14 @@ extension _OkeyTable on _TableViewState {
                 child: Column(children: [
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   tl,
-                  Expanded(child: Center(child: _okSeat(top, maxW: wide ? 160 : 130))),
+                  Expanded(child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: _okSeat(top, maxW: wide ? 160 : 130)))),
                   tr,
                 ]),
                 Expanded(
                   child: Row(children: [
-                    if (n == 4) SizedBox(width: sideW, child: Center(child: _okSeat(seatAt(3), maxW: sideW))),
+                    if (n == 4) SizedBox(width: sideW, child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: _okSeat(seatAt(3), maxW: sideW)))),
                     Expanded(child: centre),
-                    if (n == 4) SizedBox(width: sideW, child: Center(child: _okSeat(seatAt(1), maxW: sideW))),
+                    if (n == 4) SizedBox(width: sideW, child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: _okSeat(seatAt(1), maxW: sideW)))),
                   ]),
                 ),
                 Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
