@@ -1,1 +1,1 @@
-oyun-pisti,oyun-baloot,oyun-hearts,oyun-scopa,oyun-papaz-kacti,oyun-gin-remi,oyun-kanasta,oyun-31,oyun-baskan
+oyun-papaz-kacti,oyun-kanasta,oyun-hearts,oyun-pisti
