@@ -733,6 +733,16 @@ class KingRules extends TrickRules {
   @override
   bool avoidIn(TrickState s) => s.contract != 6;
 
+  /// Ceza oyunlarında en az cezayı paylaşmak da kazanmaktır (Rıfkı'da kupa
+  /// papazını almayan üç kişi, Son İki'de son iki eli almayanlar). Aksi hâlde
+  /// "eli kazan" hedefi Rıfkı/Son İki/Kız'da neredeyse hiç tutmaz ve bölüm
+  /// üreteci bu sözleşmeleri hiç seçmez.
+  @override
+  double utility(TrickState s, int seat) {
+    final u = super.utility(s, seat);
+    return s.contract != 6 && u >= 0 ? u + 1 : u;
+  }
+
   bool _penalty(TrickState s, KCard c) => switch (s.contract) {
         1 => suitOf(c) == kHearts,
         2 => rankOf(c) == 13 || rankOf(c) == 11,

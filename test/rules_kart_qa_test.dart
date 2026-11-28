@@ -3,6 +3,7 @@
 // Rummy, Gin Rummy, Thirty-One, Old Maid), Türkiye'de yaygın İhaleli Batak.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kart_motoru/kart_motoru.dart';
+import 'package:studio_core/core/level_plan.dart';
 
 TrickState _play(TrickRules r, List<List<KCard>> hands, {int trump = -1, int contract = 0, int leader = 0}) {
   final s = TrickState(seats: hands.length, hands: hands, kitty: <KCard>[], dealer: 3, trump: trump);
@@ -183,6 +184,28 @@ void main() {
       expect(r.handScores(s)[1], 200);
       s.contract = 4;
       expect(r.handScores(s), [0, -180, 0, -180]);
+    });
+
+    test('Rıfkı: kupa papazını almayan eli kazanmış sayılır (hedef)', () {
+      final s = r.deal(buildDeck(), 3);
+      s
+        ..phase = TrickPhase.over
+        ..contract = 5;
+      s.taken[2].add(c(13, kHearts));
+      expect(TrickGoal.win.check(r, s), isTrue);
+      s.taken[2].clear();
+      s.taken[0].add(c(13, kHearts));
+      expect(TrickGoal.win.check(r, s), isFalse);
+    });
+
+    test('bölümlerde bütün sözleşmeler çıkar (Rıfkı ve Son İki dahil)', () {
+      final rules = TrickGameRules(gameId: 'oyun-king', rulesFor: (_) => const KingRules());
+      final planner = LevelPlanner(gameId: rules.gameId, optionalMechanics: const []);
+      final seen = <int>{};
+      for (var lv = 1; lv <= 40; lv++) {
+        seen.add(rules.build(planner.spec(lv)).puzzle.start.contract);
+      }
+      expect(seen, containsAll([4, 5]), reason: 'görülen sözleşmeler: $seen');
     });
 
     test('ceza toplamları: kupa −390, erkek −480, kız −400, el −650', () {
