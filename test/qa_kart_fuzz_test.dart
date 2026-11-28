@@ -157,6 +157,10 @@ TableState _playTable(TableRules rules, int seed, List<String> errors) {
   return s;
 }
 
+bool _partner(Object rules, int a, int b) =>
+    (rules is TrickRules && rules.partnerships && rules.seats == 4 && (a - b).abs() == 2) ||
+    (rules is TableRules && rules.partnerships && rules.seats == 4 && (a - b).abs() == 2);
+
 void main() {
   _trick.forEach((name, rules) {
     test('el alma $name: 200 el, yasal hamle, bitiş, korunum, puan', () {
@@ -170,7 +174,9 @@ void main() {
         for (var p = 1; p < sc.length; p++) {
           if (sc[p] > sc[best]) best = p;
         }
-        wins[best]++;
+        // Berabere en yüksekler sayılmaz (eşli oyunlarda eşler hariç).
+        final ties = [for (var p = 0; p < sc.length; p++) if (sc[p] == sc[best] && p != best && !(_partner(rules, p, best))) p];
+        if (ties.isEmpty) wins[best]++;
         if (errors.length > 20) break;
       }
       // ignore: avoid_print
@@ -197,7 +203,9 @@ void main() {
         for (var p = 1; p < sc.length; p++) {
           if (sc[p] > sc[best]) best = p;
         }
-        wins[best]++;
+        // Berabere en yüksekler sayılmaz (eşli oyunlarda eşler hariç).
+        final ties = [for (var p = 0; p < sc.length; p++) if (sc[p] == sc[best] && p != best && !(_partner(rules, p, best))) p];
+        if (ties.isEmpty) wins[best]++;
         if (errors.length > 20) break;
       }
       // ignore: avoid_print

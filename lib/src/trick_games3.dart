@@ -197,10 +197,17 @@ class BeloteRules extends TrickRules with _NameTrump {
   static const _trumpPts = {11: 20, 9: 14, 1: 11, 10: 10, 13: 4, 12: 3};
   static const _plainPts = {1: 11, 10: 10, 13: 4, 12: 3, 11: 2};
 
-  @override
-  int strength(KCard c) => _plainPow[rankOf(c)]!;
+  /// Jass sıralaması (pagat Schieber): kozda Vale, Dokuz, As, Papaz, Kız,
+  /// On, 8, 7, 6; düz renkte As, Papaz, Kız, Vale, On, 9 … 6. Puanlar Belote ile
+  /// aynıdır.
+  static const _jassTrumpPow = {11: 9, 9: 8, 1: 7, 13: 6, 12: 5, 10: 4, 8: 3, 7: 2, 6: 1};
+  static const _jassPlainPow = {1: 9, 13: 8, 12: 7, 11: 6, 10: 5, 9: 4, 8: 3, 7: 2, 6: 1};
 
-  int power(TrickState s, KCard c) => isTrump(s, c) ? 20 + _trumpPow[rankOf(c)]! : _plainPow[rankOf(c)]!;
+  @override
+  int strength(KCard c) => (jass ? _jassPlainPow : _plainPow)[rankOf(c)]!;
+
+  int power(TrickState s, KCard c) =>
+      isTrump(s, c) ? 20 + (jass ? _jassTrumpPow : _trumpPow)[rankOf(c)]! : strength(c);
 
   int points(TrickState s, KCard c) => (isTrump(s, c) ? _trumpPts : _plainPts)[rankOf(c)] ?? 0;
 

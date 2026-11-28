@@ -498,7 +498,8 @@ class RummyRules extends TableRules {
     if (meld.isNotEmpty) return meld.first;
     final lay = l.where((a) => a.kind == 3).toList();
     if (lay.isNotEmpty) return lay[r.nextInt(lay.length)];
-    return TAction(0, [cheapDiscard(h, r, value, runMin)]);
+    final can = [for (final a in l) if (a.kind == 0) a.cards.first];
+    return TAction(0, [cheapDiscard(can.isEmpty ? h : can, r, value, runMin)]);
   }
 
   @override
