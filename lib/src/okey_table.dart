@@ -601,7 +601,10 @@ extension _OkeyTable on _TableViewState {
     final ind = s.piles[2].isEmpty ? -1 : s.piles[2].last;
     final okeyFace = _okKind % 52; // okey taşının yüzü (gösterge +1)
     final small = (tw * 0.8).clamp(20.0, 48.0);
-    return Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+    // Uzun dillerde (ör. "Tagapagpahiwatig") orta bölüm sığmazsa küçülür.
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
       Column(mainAxisSize: MainAxisSize.min, children: [
         SizedBox(
           height: 15,
@@ -630,7 +633,8 @@ extension _OkeyTable on _TableViewState {
         const SizedBox(height: 3),
         const Text('OKEY', style: TextStyle(color: _gold, fontSize: 10.5, fontWeight: FontWeight.w900, letterSpacing: 1)),
       ]),
-    ]);
+    ]),
+    );
   }
 
   Widget _okMelds(double mw, List<TAction> legal) {
