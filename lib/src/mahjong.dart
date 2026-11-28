@@ -180,7 +180,8 @@ bool mjSevenPairs(List<int> counts) {
 /// 4 sıralı sorusu), 1 atan, 2 sorulan sıra (atandan uzaklık), 3 dora türü,
 /// 4 riichi bitleri, 5 kazanan + 1, 6 son çekilen taş + 1, 7 dağıtan,
 /// 8 kendi çekişiyle mi kazandı, 9 geçici furiten bitleri (ron fırsatını
-/// geçen; kendi atışına kadar), 10 riichi furiteni bitleri (el sonuna kadar).
+/// geçen; kendi atışına kadar), 10 riichi furiteni bitleri (el sonuna kadar),
+/// 11 atık taşı alıp (pung/chow) henüz atmamış: kazanamaz, kong açamaz.
 class MahjongRules extends TableRules {
   final MahjongStyle style;
 
@@ -313,6 +314,8 @@ class MahjongRules extends TableRules {
       // Dora göstergesi: duvarın başındaki taş; dora bir sonraki tür.
       final ind = mjKind(wall.first);
       s.vars[3] = ind < 27 ? (ind ~/ 9) * 9 + (ind % 9 + 1) % 9 : (ind < 31 ? 27 + (ind - 27 + 1) % 4 : 31 + (ind - 31 + 1) % 3);
+      // Sanma'da karakter 2-8 yok: 1 karakter göstergesinin dorası 9 karakter.
+      if (style == MahjongStyle.sanma && ind == 18) s.vars[3] = 26;
     }
     s.vars[7] = dealer;
     s.vars[0] = 0;
@@ -330,6 +333,7 @@ class MahjongRules extends TableRules {
       }
       s.hands[p].add(t);
       s.vars[6] = t + 1;
+      if (s.vars.length > 11) s.vars[11] = 0;
       return true;
     }
   }
@@ -484,9 +488,12 @@ class MahjongRules extends TableRules {
         return const [TAction(1)];
       case 1:
         final out = <TAction>[];
-        if (winValue(s, p, null, selfDraw: true) > 0) out.add(const TAction(9));
+        // Pung/chow ile alınan taştan sonra kazanılamaz ve kong açılamaz: önce
+        // bir taş atılır (alınan taşla kazanmak ancak ron sorusunda olur).
+        final claimed = s.vars.length > 11 && s.vars[11] == 1;
+        if (!claimed && winValue(s, p, null, selfDraw: true) > 0) out.add(const TAction(9));
         final c = counts(h);
-        if (!inRiichi(s, p)) {
+        if (!inRiichi(s, p) && !claimed) {
           for (var k = 0; k < 34; k++) {
             if (c[k] == 4) out.add(TAction(7, h.where((t) => mjKind(t) == k).toList()));
           }
@@ -597,6 +604,7 @@ class MahjongRules extends TableRules {
         s.piles[1].add(t);
         if (riverBase + p < s.piles.length) s.piles[riverBase + p].add(t);
         s.vars[9] &= ~(1 << p);
+        if (s.vars.length > 11) s.vars[11] = 0;
         if (a.kind == 6) s.vars[4] |= 1 << p;
         s.vars[1] = p;
         s.vars[2] = 0;
@@ -629,6 +637,7 @@ class MahjongRules extends TableRules {
         codes(s, p).add(a.kind == 5 ? a.target * 100 + 1 : k * 100 + (a.kind == 4 ? 3 : 2));
         s.turn = p;
         s.vars[0] = 1;
+        if (a.kind != 4 && s.vars.length > 11) s.vars[11] = 1;
         if (a.kind == 4 && !_draw(s, p)) {
           s.over = true;
           return;
@@ -703,7 +712,7 @@ class MahjongRules extends TableRules {
       case 2:
         return const TAction(9);
       case 1:
-        if (winValue(s, p, null, selfDraw: true) > 0) return const TAction(9);
+        if (!(s.vars.length > 11 && s.vars[11] == 1) && winValue(s, p, null, selfDraw: true) > 0) return const TAction(9);
         final last = s.vars[6] - 1;
         final locked = inRiichi(s, p) && h.contains(last);
         if (locked) return TAction(0, [last]);
