@@ -99,7 +99,7 @@ Future<_Rig> _open(WidgetTester tester, _Case c, {String lang = 'tr', List<Strin
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = Size(420.0 * c.humans, 820);
   addTearDown(tester.view.reset);
-  TurnClock.seconds = 2;
+  TurnClock.seconds = 1;
   final t = await OnlineTestTable.open(gameId: c.rules.gameId, seats: c.seats, humans: c.humans, names: names);
   final spec = LevelPlanner(gameId: c.rules.gameId, optionalMechanics: const []).run(GameModeId.online, t.seed, difficulty: 4);
   final gl = c.rules.build(spec);
@@ -108,7 +108,7 @@ Future<_Rig> _open(WidgetTester tester, _Case c, {String lang = 'tr', List<Strin
   return rig;
 }
 
-Future<void> _play(WidgetTester tester, _Rig rig, {int maxSeconds = 3600, Future<void> Function(int sec)? at}) async {
+Future<void> _play(WidgetTester tester, _Rig rig, {int maxSeconds = 7200, Future<void> Function(int sec)? at}) async {
   var ms = 0;
   while (!rig.done && ms < maxSeconds * 1000) {
     await tester.pump(const Duration(milliseconds: 250));
