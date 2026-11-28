@@ -9,6 +9,7 @@ import 'package:studio_core/core/net_sync.dart';
 import 'package:studio_core/core/net_texts.dart';
 
 import 'card_painter.dart';
+import 'table_theme.dart';
 import 'cards.dart';
 import 'kart_texts.dart';
 import 'realtime.dart';
@@ -251,11 +252,7 @@ class _RealtimeViewState extends State<RealtimeView> {
     ));
   }
 
-  CardStyle get _style => CardStyle(
-        backA: ctx.pieceColors.isNotEmpty ? ctx.pieceColors[0] : const Color(0xFF1F5E8C),
-        backB: ctx.pieceColors.length > 1 ? ctx.pieceColors[1] : const Color(0xFF2BB3B1),
-        colorBlind: ctx.colorBlind,
-      );
+  CardStyle get _style => kartCardStyle(context, ctx);
 
   Widget _card(KCard? c, double w, {bool up = true, bool hl = false, VoidCallback? onTap}) {
     final body = SizedBox(
@@ -327,7 +324,7 @@ class _RealtimeViewState extends State<RealtimeView> {
     final top = s.center.length > 3 ? s.center.sublist(s.center.length - 3) : s.center;
     return Column(children: [
       _scoreBar(),
-      _badge('$_rival · 🂠 ${s.stacks[1].length}', active: s.turn == 1),
+      _badge('$_rival · ${s.stacks[1].length}', active: s.turn == 1),
       Expanded(
         child: Center(
           child: SizedBox(
@@ -340,7 +337,7 @@ class _RealtimeViewState extends State<RealtimeView> {
           ),
         ),
       ),
-      _badge('$_you · 🂠 ${s.stacks[0].length}', active: s.turn == 0),
+      _badge('$_you · ${s.stacks[0].length}', active: s.turn == 0),
       Padding(
         padding: const EdgeInsets.all(12),
         child: AnimatedContainer(
@@ -400,7 +397,7 @@ class _RealtimeViewState extends State<RealtimeView> {
           }),
       ]),
       const SizedBox(height: 6),
-      _badge('$_you · 🂠 ${s.draws[0].length}'),
+      _badge('$_you · ${s.draws[0].length}'),
       const SizedBox(height: 10),
     ]);
   }

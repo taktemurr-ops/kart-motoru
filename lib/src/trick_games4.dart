@@ -800,7 +800,7 @@ class ContractBridgeRules extends TrickRules {
     if (bid == double_) return 'X';
     if (bid == redouble) return 'XX';
     final st = strain(bid);
-    return '${level(bid)}${st == 4 ? kt(lang, 'noTrump') : _suitSym[_strainSuit[st]]}';
+    return st == 4 ? '${level(bid)} ${kt(lang, 'noTrump')}' : '${level(bid)}${_suitSym[_strainSuit[st]]}';
   }
 
   @override

@@ -463,8 +463,8 @@ class RummyRules extends TableRules {
     final need = con != null
         ? con.map((run) => run ? '4+' : '3').join(' + ')
         : (openMin > 0 ? '$openMin+' : '');
-    final left = [for (final h in s.hands) h.length];
-    return '${need.isEmpty ? '' : '${kt(lang, 'need')}: $need  ·  '}🂠 ${left.join(' · ')}';
+    // Kalan kart sayıları masada (koltukların kart yelpazesi) görünür.
+    return need.isEmpty ? '' : '${kt(lang, 'need')}: $need';
   }
 }
 

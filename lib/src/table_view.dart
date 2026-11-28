@@ -14,8 +14,10 @@ import 'kart_texts.dart';
 import 'mahjong.dart';
 import 'okey.dart';
 import 'okey_texts.dart';
+import 'table_theme.dart';
 import 'match_view.dart';
 import 'studio_chrome.dart';
+import 'table_seats.dart';
 import 'tile_painter.dart';
 import 'cards.dart';
 import 'table_ai.dart';
@@ -90,7 +92,16 @@ class _TableViewState extends State<TableHandView> {
   bool get _multi => ctx.seats.isNotEmpty;
   MatchLink? get _match => ctx.match;
   bool _isLocal(int seat) => _multi ? ctx.role(seat) == SeatRole.local : seat == 0;
-  bool _isAi(int seat) => _multi ? (ctx.role(seat) == SeatRole.ai || (_match?.dropped.contains(seat) ?? false)) : seat != 0;
+  bool _isAi(int seat) =>
+      (_multi ? (ctx.role(seat) == SeatRole.ai || (_match?.dropped.contains(seat) ?? false)) : seat != 0) ||
+      (_pilot && seat == me);
+
+  /// Oyun testi: bu koltuğu da yapay zekâ oynar.
+  bool get _pilot => KartAutoPilot.on.value && _match == null;
+
+  void _onPilot() {
+    if (_pilot && mounted) _advance();
+  }
 
   /// Eli ekranda gösterilen koltuk.
   int get me {
@@ -150,11 +161,13 @@ class _TableViewState extends State<TableHandView> {
       _shown = _isLocal(s.turn) ? s.turn : 0;
       _cover = true;
     }
+    KartAutoPilot.on.addListener(_onPilot);
     WidgetsBinding.instance.addPostFrameCallback((_) => _advance());
   }
 
   @override
   void dispose() {
+    KartAutoPilot.on.removeListener(_onPilot);
     _timer?.cancel();
     _sub?.cancel();
     super.dispose();
@@ -167,7 +180,7 @@ class _TableViewState extends State<TableHandView> {
   Future<void> _advance() async {
     if (_busy) return;
     _busy = true;
-    while (mounted && !_ended && !s.over && (!_isLocal(s.turn) || _queued(s.turn))) {
+    while (mounted && !_ended && !s.over && (!_isLocal(s.turn) || _queued(s.turn) || (_pilot && s.turn == me))) {
       final seat = s.turn;
       final mt = _match;
       TAction act;
@@ -184,7 +197,7 @@ class _TableViewState extends State<TableHandView> {
         if (mt != null) unawaited(mt.send('${rules.legalActions(s).indexOf(act)}', asSeat: seat));
       }
       final before = s.captured.fold<int>(0, (a, c) => a + c.length);
-      rules.apply(s, act);
+      _apply(act);
       final after = s.captured.fold<int>(0, (a, c) => a + c.length);
       ctx.sfx(after > before ? Sfx.coin : Sfx.place);
       setState(() {});
@@ -195,6 +208,24 @@ class _TableViewState extends State<TableHandView> {
       _end();
     } else {
       setState(_maybeCover);
+    }
+  }
+
+  /// Masadaki olay yazısı (ör. "Pişti!").
+  String? _banner;
+  int _bannerKey = 0;
+
+  void _apply(TAction a) {
+    final seat = s.turn;
+    final before = s.copy();
+    rules.apply(s, a);
+    final b = rules.moveBanner(before, s, seat, ctx.lang);
+    if (b != null) {
+      _banner = '${tableSeatName(ctx, seat, me, s.seats)}: $b';
+      final k = ++_bannerKey;
+      Future<void>.delayed(const Duration(milliseconds: 1500), () {
+        if (mounted && _bannerKey == k) setState(() => _banner = null);
+      });
     }
   }
 
@@ -209,7 +240,7 @@ class _TableViewState extends State<TableHandView> {
     _undo.add(s.serialize());
     final who = s.turn;
     final before = s.captured[who].length;
-    rules.apply(s, a);
+    _apply(a);
     ctx.sfx(s.captured[who].length > before ? Sfx.coin : Sfx.place);
     setState(() {
       _hint = null;
@@ -317,12 +348,16 @@ class _TableViewState extends State<TableHandView> {
     ));
   }
 
-  CardStyle get _style => CardStyle(
-        backA: ctx.pieceColors.isNotEmpty ? ctx.pieceColors[0] : const Color(0xFF1F5E8C),
-        backB: ctx.pieceColors.length > 1 ? ctx.pieceColors[1] : const Color(0xFF2BB3B1),
-        colorBlind: ctx.colorBlind,
-        spanish: rules.spanishDeck,
-      );
+  // Taş oyunları (Okey/Mahjong/Domino) kendi masa kimliğini taş masasında
+  // kurar: taş sırtı oyuncunun görünümünden gelir.
+  CardStyle get _style => rules.tileStyle != kTileCard
+      ? CardStyle(
+          backA: ctx.pieceColors.isNotEmpty ? ctx.pieceColors[0] : const Color(0xFF1F5E8C),
+          backB: ctx.pieceColors.length > 1 ? ctx.pieceColors[1] : const Color(0xFF2BB3B1),
+          colorBlind: ctx.colorBlind,
+          spanish: rules.spanishDeck,
+        )
+      : kartCardStyle(context, ctx, spanish: rules.spanishDeck);
 
   Widget _card(KCard c, double w, {bool up = true, bool dim = false, bool hl = false}) => SizedBox(
         width: w,
@@ -349,6 +384,113 @@ class _TableViewState extends State<TableHandView> {
       detail: '${seat != me ? '🂠${s.hands[seat].length}  ' : ''}'
           '${Strings.tx(ctx.lang, 'Puan', 'Points')}: ${rules.finalScores(s)[seat]}',
     );
+  }
+
+  Widget _twoRowHand(double w, double h, List<TAction> legal, Set<KCard> playable) {
+    final cards = s.hands[me];
+    final k = cards.length;
+    final perRow = (k + 1) ~/ 2;
+    final ts = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6);
+    final cw = math.min(70.0, math.min(w / (perRow * 0.62 + 0.7), h * 0.1 / ts));
+    Widget row(int from, int to) => SizedBox(
+          height: cw * 1.4 + 10,
+          child: LayoutBuilder(builder: (context, c2) {
+            final n = to - from;
+            final step = n <= 1 ? 0.0 : math.min(cw * 0.92, (c2.maxWidth - cw - 16) / (n - 1));
+            final left0 = (c2.maxWidth - (cw + step * math.max(0, n - 1))) / 2;
+            return Stack(clipBehavior: Clip.none, children: [
+              for (var i = from; i < to; i++)
+                () {
+                  final c = cards[i];
+                  final ok = playable.contains(c) || legal.any((a) => a.cards.contains(c));
+                  final sel = _selected.contains(c);
+                  final hl = _hint != null && _hint!.cards.contains(c);
+                  return AnimatedPositioned(
+                    key: ValueKey(c),
+                    duration: const Duration(milliseconds: 180),
+                    left: left0 + step * (i - from),
+                    top: sel ? 0 : 8,
+                    child: GestureDetector(
+                      onTap: () => _tapCard(c),
+                      child: _card(c, cw, dim: s.turn == me && legal.isNotEmpty && !ok, hl: hl || sel),
+                    ),
+                  );
+                }(),
+            ]);
+          }),
+        );
+    return Column(mainAxisSize: MainAxisSize.min, children: [row(0, perRow), row(perRow, k)]);
+  }
+
+  Widget _cardTable(double pw) {
+    final n = s.seats;
+    final piles = Wrap(spacing: 14, runSpacing: 10, alignment: WrapAlignment.center, children: [
+      for (var i = 0; i < rules.pileViews.length && i < s.piles.length; i++) _pile(i, pw),
+    ]);
+    return LayoutBuilder(builder: (context, _) {
+      final top = n == 2 || n >= 4;
+      final sides = n >= 3;
+      return Stack(children: [
+        for (var k = 1; k < n; k++)
+          () {
+            final seat = (me + k) % n;
+            final a = tableSeatAlign(seat, me, n);
+            final side = a.x.abs() > 0.6 && a.y.abs() < 0.6;
+            return Align(
+              alignment: a,
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: TableSeat(
+                  name: tableSeatName(ctx, seat, me, n),
+                  seat: k,
+                  style: _style,
+                  lang: ctx.lang,
+                  active: s.turn == seat && !s.over,
+                  cards: s.hands[seat].length,
+                  partner: rules.partnerships && seat == (me + 2) % n,
+                  side: side,
+                  compact: side,
+                  pills: [
+                    SeatPill('${rules.finalScores(s)[seat]}', icon: Icons.star_rounded),
+                    if (s.captured[seat].isNotEmpty) SeatPill('${s.captured[seat].length}', icon: Icons.layers_rounded),
+                  ],
+                ),
+              ),
+            );
+          }(),
+        Positioned.fill(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(sides ? 96 : 8, top ? 112 : 8, sides ? 96 : 8, 4),
+            child: Center(child: SingleChildScrollView(child: piles)),
+          ),
+        ),
+        if (_banner != null)
+          Align(
+            alignment: const Alignment(0, 0.55),
+            child: TweenAnimationBuilder<double>(
+              key: ValueKey(_bannerKey),
+              tween: Tween(begin: 0.4, end: 1),
+              duration: const Duration(milliseconds: 380),
+              curve: Curves.elasticOut,
+              builder: (_, v, child) => Transform.scale(scale: v, child: child),
+              child: BannerText(_banner!),
+            ),
+          ),
+      ]);
+    });
+  }
+
+  Widget _mySeat() {
+    final active = s.turn == me && !s.over;
+    return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+      SeatAvatar(name: tableSeatName(ctx, me, me, s.seats), seat: 0, active: active, size: 30),
+      const SizedBox(width: 4),
+      SeatNameTag(text: active ? Strings.tx(ctx.lang, 'Sıra sende', 'Your turn') : tableSeatName(ctx, me, me, s.seats), active: active, maxWidth: 180),
+      const SizedBox(width: 4),
+      SeatPill('${rules.finalScores(s)[me]}', icon: Icons.star_rounded),
+      if (s.captured[me].isNotEmpty)
+        Padding(padding: const EdgeInsets.only(left: 3), child: SeatPill('${s.captured[me].length}', icon: Icons.layers_rounded)),
+    ]);
   }
 
   Widget _pile(int i, double cw) {
@@ -469,42 +611,78 @@ class _TableViewState extends State<TableHandView> {
           ]),
         ),
         if (status.isNotEmpty)
-          Text(status,
-              style: const TextStyle(color: kStudioTextDim, fontSize: 12.5, fontWeight: FontWeight.w600),
-              textAlign: TextAlign.center),
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Wrap(spacing: 8, runSpacing: 6, alignment: WrapAlignment.center, children: [
-            for (var k = 1; k < s.seats; k++) _badge((me + k) % s.seats),
-          ]),
-        ),
-        Expanded(
-          child: Center(
-            child: SingleChildScrollView(
-              child: Wrap(spacing: 14, runSpacing: 10, alignment: WrapAlignment.center, children: [
-                for (var i = 0; i < rules.pileViews.length && i < s.piles.length; i++) _pile(i, pw),
-              ]),
-            ),
-          ),
-        ),
-        if (buttons.isNotEmpty)
-          SizedBox(
-            height: 52,
-            child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), children: [
-              for (final a in buttons)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                  child: Center(
-                    child: StudioChoice(
-                      hinted: _hint == a,
-                      onPressed: () => _human(a),
-                      label: rules.actionLabel(a, ctx.lang),
-                    ),
-                  ),
-                ),
+          rules.tileStyle == kTileCard
+              ? SuitTag(icon: Icons.flag_rounded, text: status)
+              : Text(status,
+                  style: const TextStyle(color: kStudioTextDim, fontSize: 12.5, fontWeight: FontWeight.w600),
+                  textAlign: TextAlign.center),
+        if (rules.tileStyle != kTileCard) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Wrap(spacing: 8, runSpacing: 6, alignment: WrapAlignment.center, children: [
+              for (var k = 1; k < s.seats; k++) _badge((me + k) % s.seats),
             ]),
           ),
-        _badge(me),
+          Expanded(
+            child: Center(
+              child: SingleChildScrollView(
+                child: Wrap(spacing: 14, runSpacing: 10, alignment: WrapAlignment.center, children: [
+                  for (var i = 0; i < rules.pileViews.length && i < s.piles.length; i++) _pile(i, pw),
+                ]),
+              ),
+            ),
+          ),
+        ] else
+          // Kart masası: rakipler masanın çevresinde (avatar, ad, kapalı kart
+          // yelpazesi, puan), yığınlar ortada.
+          Expanded(child: _cardTable(pw)),
+        if (buttons.isNotEmpty && rules.actionsAsBacks)
+          // Komşunun elinden kart çekme: kapalı kartlara dokunarak.
+          SizedBox(
+            height: pw * 1.4 + 12,
+            child: Center(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Row(children: [
+                  for (final a in buttons)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: Semantics(
+                        button: true,
+                        label: rules.actionLabel(a, ctx.lang),
+                        child: GestureDetector(
+                          onTap: () => _human(a),
+                          child: _card(0, pw * 0.9, up: false, hl: _hint == a),
+                        ),
+                      ),
+                    ),
+                ]),
+              ),
+            ),
+          )
+        else if (buttons.isNotEmpty)
+          SizedBox(
+            height: 52,
+            child: Center(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                child: Row(children: [
+                  for (final a in buttons)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: StudioChoice(
+                        hinted: _hint == a,
+                        onPressed: () => _human(a),
+                        label: rules.actionLabel(a, ctx.lang),
+                      ),
+                    ),
+                ]),
+              ),
+            ),
+          ),
+        if (rules.tileStyle != kTileCard) _badge(me) else _mySeat(),
         const SizedBox(height: 4),
         if (_cover)
           _CoverCard(
@@ -515,6 +693,9 @@ class _TableViewState extends State<TableHandView> {
           )
         else if (rules.tileStyle != kTileCard && s.hands[me].length > 11)
           _rack(s, me, w, h, legal, playable)
+        else if (s.hands[me].length > 11)
+          // Remi elleri (13–15 kart): piyasadaki remi masaları gibi iki sıra.
+          _twoRowHand(w, h, legal, playable)
         else
         SizedBox(
           height: cw * rules.tileAspect + 18,
