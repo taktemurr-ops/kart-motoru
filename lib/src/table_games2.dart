@@ -526,7 +526,7 @@ class CheatRules extends TableRules {
   }
 
   @override
-  List<int> finalScores(TableState s) => [for (var p = 0; p < 3; p++) p == s.vars[4] ? 100 : -s.hands[p].length];
+  List<int> finalScores(TableState s) => [for (var p = 0; p < 3; p++) s.over && p == s.vars[4] ? 100 : -s.hands[p].length];
 
   /// Yapay zekâ son atışın yalan olup olmadığını bilemez: yeniden dağıtılan
   /// yığının üstündeki kartlara bakarak tahmin eder.
