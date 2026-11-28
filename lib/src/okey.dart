@@ -620,8 +620,8 @@ class OkeyRules extends TableRules {
 /// 101 Okey: 21 taş (başlayan 22). Elini açmak için perlerin toplamı en az
 /// 101 olmalı ya da en az beş çift açılmalı. Açan oyuncu yeni per açabilir ve
 /// masadaki perlere taş işleyebilir; çiftle açan yalnız çift açar, serilere ve
-/// gruplara işleyebilir. Atıktan alınan taş aynı el kullanılmalıdır (açmak,
-/// per açmak ya da işlemek için). Okey atmak ve masadaki bir pere işlenebilen
+/// gruplara işleyebilir. Açmamış oyuncu atık taşı alamaz; açmış oyuncu atık
+/// taşı ancak aynı el kullanacaksa (per açmak ya da işlemek için) alır. Okey atmak ve masadaki bir pere işlenebilen
 /// taşı atmak 101 ceza yazar.
 ///
 /// El sonu (pagat.com/rummy/okey101.html): bitiren -101; açmayan 202; açan
@@ -870,15 +870,8 @@ class Okey101Rules extends OkeyRules {
       }
       return candidates(s, after).any((g) => g.contains(t) && g.length < after.length);
     }
-    // Önce serbest en iyi açılış: 101'e varmıyorsa taşla da varmaz.
-    final (free, fv) = bestGroups(s, after);
-    if (fv >= 101) {
-      if (free.any((g) => g.contains(t)) && free.fold<int>(0, (a, g) => a + g.length) < after.length) return true;
-      final (gs, v) = openPlan(s, after, must: t);
-      if (v >= 101 && gs.fold<int>(0, (a, g) => a + g.length) < after.length) return true;
-    }
-    final ps = pairsIn(s, after);
-    return ps.length >= 5 && ps.length * 2 < after.length && ps.any((g) => g.contains(t));
+    // Açmamış oyuncu atık taşı alamaz (oyunun öğreticisindeki kural).
+    return false;
   }
 
   static const _sep = -1;

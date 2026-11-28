@@ -261,7 +261,19 @@ class _TableViewState extends State<TableHandView> {
     if (_tileTable && !_summaryDone) {
       // Taş masasında el sonu tablosu: kim bitirdi, kimde ne kaldı, cezalar.
       _timer?.cancel();
-      if (!_summary) setState(() => _summary = true);
+      if (!_summary) {
+        setState(() => _summary = true);
+        // Çevrimiçi maçta tablo bir süre sonra kendiliğinden geçer (maç sonucu
+        // sunucuya beklemeden bildirilsin).
+        if (_match != null) {
+          Future<void>.delayed(const Duration(seconds: 8), () {
+            if (mounted && !_ended) {
+              _summaryDone = true;
+              _end();
+            }
+          });
+        }
+      }
       return;
     }
     _ended = true;
