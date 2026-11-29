@@ -93,19 +93,41 @@ mixin _NameTrump on TrickRules {
 /// tek oynayanın solundaki açar. Beş eli de alırsa 4 puan, 3–4 el 1 puan,
 /// alamazsa karşı taraf 2 puan. Dağıtanın eşi ilk turda açık kartı söyleyip
 /// tek başına oynarsa dağıtan oynamadığı için açık kartı da almaz.
+///
+/// Savunmada tek başına (pagat: "a defender may go alone"; Kuzey Amerika'da
+/// yaygın biçimiyle yalnız tek başına oynayan kozcuya karşı): kozcu tek
+/// başına söyleyince savunanlar sırayla (önce kozcunun solu) "tek başına
+/// savun" diyebilir; onun eşi de oynamaz ve ilk eli savunan açar. Kozcu üç el
+/// alamazsa savunma 4 puan yazar.
 class EuchreRules extends TrickRules with _NameTrump {
   /// Tek başına oynamaya izin (ev kuralı; varsayılan açık).
   final bool allowAlone;
-  const EuchreRules({this.allowAlone = true});
+
+  /// Tek başına kozcuya karşı tek başına savunmaya izin (ev kuralı).
+  final bool allowDefendAlone;
+  const EuchreRules({this.allowAlone = true, this.allowDefendAlone = true});
+
+  /// Bot bu güçte tek başına savunur.
+  static const defendThreshold = 3.0;
 
   /// Tek başına koz söyleme teklifleri: 200 + renk.
   static const aloneBase = 200;
+
+  /// Savunmada tek başına teklifi.
+  static const defendAlone = 300;
+
+  /// Savunma kararı (TrickState.extra): 1 ilk savunan, 2 ikinci savunan
+  /// karar veriyor, 10 + koltuk: tek başına savunan.
+  int loneDefender(TrickState s) => s.extra >= 10 ? s.extra - 10 : -1;
+  bool _defending(TrickState s) => s.extra == 1 || s.extra == 2;
+  int _defSeat(TrickState s) => (s.declarer + (s.extra == 1 ? 1 : 3)) % seats;
 
   /// Bu elde kozu söyleyen tek başına mı oynuyor (contract 1).
   bool alone(TrickState s) => s.contract == 1 && s.declarer >= 0;
 
   @override
-  bool sitsOut(TrickState s, int seat) => alone(s) && seat == s.partnerOf(s.declarer);
+  bool sitsOut(TrickState s, int seat) =>
+      (alone(s) && seat == s.partnerOf(s.declarer)) || (loneDefender(s) >= 0 && seat == s.partnerOf(loneDefender(s)));
 
   /// Elin bu kadar gücü olunca bot tek başına oynar (sağ + sol vale + koz As
   /// + bir koz ya da yan As kadar).
@@ -139,12 +161,15 @@ class EuchreRules extends TrickRules with _NameTrump {
   @override
   List<int> legalBids(TrickState s, int seat) {
     if (_discarding(s)) return List.of(s.hands[seat]);
+    if (_defending(s)) return const [0, defendAlone];
     final base = super.legalBids(s, seat);
     return [...base, if (allowAlone) for (final b in base) if (b >= _NameTrump.trumpBase) b - _NameTrump.trumpBase + aloneBase];
   }
 
   @override
-  String bidLabel(int bid, String lang) => bid >= aloneBase
+  String bidLabel(int bid, String lang) => bid == defendAlone
+      ? Strings.pick(_tDefendAlone, lang)
+      : bid >= aloneBase
       ? '${_suitSym[bid - aloneBase]} ${Strings.pick(_tAlone, lang)}'
       : super.bidLabel(bid, lang);
 
@@ -154,6 +179,21 @@ class EuchreRules extends TrickRules with _NameTrump {
       s.hands[seat].remove(bid);
       s.kitty.add(bid);
       s.aux = 2;
+      if (_defending(s)) s.turn = _defSeat(s);
+      return;
+    }
+    if (_defending(s)) {
+      if (bid == defendAlone) {
+        s.extra = 10 + seat;
+        final p = s.partnerOf(seat);
+        s.kitty.addAll(s.hands[p]);
+        s.hands[p].clear();
+      } else if (s.extra == 1) {
+        s.extra = 2;
+        s.turn = _defSeat(s);
+      } else {
+        s.extra = 0;
+      }
       return;
     }
     final round1 = s.bidTurns < seats;
@@ -167,6 +207,11 @@ class EuchreRules extends TrickRules with _NameTrump {
       // Eşin kartları kapanır: elden çıkar (oyunda yok).
       s.kitty.addAll(s.hands[partner]);
       s.hands[partner].clear();
+      // Savunanlar tek başına savunmaya karar verir (dağıtanın atışından sonra).
+      if (allowDefendAlone) {
+        s.extra = 1;
+        s.turn = _defSeat(s);
+      }
     }
     if (round1 && !(lone && partner == s.dealer)) {
       // Açık kart dağıtanın eline geçer; dağıtan bir kart atar.
@@ -181,7 +226,11 @@ class EuchreRules extends TrickRules with _NameTrump {
   @override
   void finishBidding(TrickState s) {
     super.finishBidding(s);
-    if (alone(s)) {
+    if (loneDefender(s) >= 0) {
+      // İki kişi tek başına: savunan açar.
+      s.leader = loneDefender(s);
+      s.turn = s.leader;
+    } else if (alone(s)) {
       s.leader = (s.declarer + 1) % seats;
       s.turn = s.leader;
     } else if (sitsOut(s, s.leader)) {
@@ -191,7 +240,7 @@ class EuchreRules extends TrickRules with _NameTrump {
   }
 
   @override
-  bool biddingOver(TrickState s) => s.trump >= 0 && !_discarding(s);
+  bool biddingOver(TrickState s) => s.trump >= 0 && !_discarding(s) && !_defending(s);
 
   @override
   int aiBid(TrickState s, int seat, SeededRandom r) {
@@ -202,6 +251,10 @@ class EuchreRules extends TrickRules with _NameTrump {
       final pool = non.isNotEmpty ? non : h;
       pool.sort((a, b) => power(s, a).compareTo(power(s, b)));
       return pool.first;
+    }
+    if (_defending(s)) {
+      // Tek başına savunma: kozda güçlü el (en az üç el alabilecek).
+      return trumpStrength(s.hands[seat], s.trump) >= defendThreshold ? defendAlone : 0;
     }
     final legal = legalBids(s, seat);
     var best = -1, bestV = -1.0;
@@ -268,7 +321,7 @@ class EuchreRules extends TrickRules with _NameTrump {
     final t = makersTricks(s);
     final mk = s.declarer % 2;
     final mkPts = t == 5 ? (alone(s) ? 4 : 2) : (t >= 3 ? 1 : 0);
-    final dfPts = t >= 3 ? 0 : 2;
+    final dfPts = t >= 3 ? 0 : (loneDefender(s) >= 0 ? 4 : 2);
     for (var p = 0; p < seats; p++) {
       out[p] = p % 2 == mk ? mkPts : dfPts;
     }
@@ -279,6 +332,7 @@ class EuchreRules extends TrickRules with _NameTrump {
   String status(TrickState s, String lang) {
     final m = makersText(s, lang);
     if (m.isEmpty) return '${kt(lang, 'upCard')}: ${_suitSym[suitOf(s.kitty.first)]}';
+    if (loneDefender(s) >= 0) return '$m · ${Strings.pick(_tAlone, lang)} · ${Strings.pick(_tDefendAlone, lang)}';
     return alone(s) ? '$m · ${Strings.pick(_tAlone, lang)}' : m;
   }
 }
@@ -633,3 +687,4 @@ class PinochleRules extends TrickRules {
         '${Strings.tx(lang, 'Biz', 'Us')}: ${m[0] + c[0]}  ·  ${Strings.tx(lang, 'Onlar', 'Them')}: ${m[1] + c[1]}';
   }
 }
+const _tDefendAlone = ['Tek başına savun', 'Defend alone', 'Allein verteidigen', 'Defender solo', 'Défendre seul', 'دافع منفرداً', 'تنها دفاع کن', 'הגן לבד', 'اکیلے دفاع', 'Защищаться одному', 'Захищатися самому', 'Broń się sam', 'Bránit sám', 'Apără singur', 'Védekezz egyedül', 'Άμυνα μόνος', 'Difendi da solo', 'Defender sozinho', 'Alleen verdedigen', 'Försvara ensam', 'Forsvar alene', 'Forsvar alene', 'Puolusta yksin', '単独で守る', '단독 수비', '单人防守', 'अकेले बचाव', 'একা রক্ষা', 'Bertahan sendiri', 'Bertahan bersendirian', 'ป้องกันเดี่ยว', 'Phòng thủ một mình', 'Depensa nang mag-isa'];
