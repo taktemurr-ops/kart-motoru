@@ -206,6 +206,21 @@ void main() {
       expect(r.handScores(d), [1, 0, 1, 0]);
     });
 
+    test('bot: kozda güçlü savunan tek başına savunur, zayıfı geçer', () {
+      final s = r.deal(r.deck(), 3);
+      final t = suitOf(s.kitty.first);
+      r.applyBid(s, 0, EuchreRules.aloneBase + t);
+      r.applyBid(s, 3, r.aiBid(s, 3, SeededRandom(1)));
+      s.hands[1]
+        ..clear()
+        ..addAll([c(11, t), c(11, sameColorSuit(t)), c(1, t), c(13, t), c(12, t)]);
+      expect(r.aiBid(s, 1, SeededRandom(2)), EuchreRules.defendAlone);
+      s.hands[1]
+        ..clear()
+        ..addAll([c(9, (t + 1) % 4), c(10, (t + 1) % 4), c(9, (t + 2) % 4), c(10, (t + 2) % 4), c(9, t)]);
+      expect(r.aiBid(s, 1, SeededRandom(2)), 0);
+    });
+
     test('kozcu tek başına değilse savunma kararı sorulmaz; kural kapalıysa da', () {
       final s = r.deal(r.deck(), 3);
       r.applyBid(s, 0, 100 + suitOf(s.kitty.first));

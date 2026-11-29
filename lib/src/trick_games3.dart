@@ -108,7 +108,7 @@ class EuchreRules extends TrickRules with _NameTrump {
   const EuchreRules({this.allowAlone = true, this.allowDefendAlone = true});
 
   /// Bot bu güçte tek başına savunur.
-  static const defendThreshold = 3.0;
+  static const defendThreshold = 2.6;
 
   /// Tek başına koz söyleme teklifleri: 200 + renk.
   static const aloneBase = 200;
