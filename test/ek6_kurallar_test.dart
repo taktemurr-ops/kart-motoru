@@ -1,5 +1,7 @@
 // EK6 kural tamamlama: Konken'de masadaki jokeri alma, Euchre'de tek başına
 // oynama, Eşli 101. Kaynaklar dosya içindeki testlerde.
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kart_motoru/kart_motoru.dart';
 import 'package:studio_core/core/level_plan.dart';
@@ -200,7 +202,7 @@ void main() {
         } else if (end.played.isNotEmpty) {
           expect(end.played.length, 20);
         }
-        final back = TrickState.fromJson(end.serialize());
+        final back = TrickState.fromJson(jsonDecode(end.serialize()) as Map<String, dynamic>);
         expect(back.serialize(), end.serialize());
       }
       expect(lone, greaterThan(0));
