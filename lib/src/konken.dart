@@ -21,8 +21,14 @@ import 'table_games2.dart' show rankName;
 /// diğerlerinin cezası ikiye katlanır. Cezası [limit]'e ilk varan maçı
 /// kaybeder; en az cezalı kazanır.
 ///
+/// Masadaki jokeri alma ([jokerSwap], varsayılan açık): açmış oyuncu, masadaki
+/// bir perde jokerin yerine geçtiği gerçek kartı (seride aynı renk ve sıradaki
+/// değer, kütte eksik renklerden biri) koyup jokeri eline alır; alınan joker
+/// aynı turda yeni bir perde ya da masadaki bir pere işlenerek kullanılmalıdır
+/// (atılamaz). Kullanılamayacaksa değişim önerilmez.
+///
 /// Ev kuralları seçenektir: [openMin] (40/51), [jokers] (2/4), [handSize]
-/// (10/13/14), [jokerPenalty] (25/15), [konkenDouble].
+/// (10/13/14), [jokerPenalty] (25/15), [konkenDouble], [jokerSwap].
 class KonkenRules extends TableRules {
   final int players;
   final int handSize;
@@ -30,8 +36,10 @@ class KonkenRules extends TableRules {
   final int openMin;
   final int jokerPenalty;
   final bool konkenDouble;
+  final bool jokerSwap;
   final int limit;
   const KonkenRules({
+    this.jokerSwap = true,
     this.players = 4,
     this.handSize = 10,
     this.jokers = 2,
@@ -40,6 +48,29 @@ class KonkenRules extends TableRules {
     this.konkenDouble = true,
     this.limit = 500,
   });
+
+  /// Oyuncunun seçtiği ev kuralları (oyun içi ayar ekranı): açılış eşiği,
+  /// joker sayısı, eldeki kart, joker cezası, konken katı, masadan joker alma.
+  @override
+  TableRules withHouseRules(Map<String, Object> r) {
+    if (r.isEmpty) return this;
+    int i(String k, int d, int lo, int hi) {
+      final v = r[k];
+      return v is int && v >= lo && v <= hi ? v : d;
+    }
+
+    bool b(String k, bool d) => r[k] is bool ? r[k] as bool : d;
+    return KonkenRules(
+      jokerSwap: b('jokerSwap', jokerSwap),
+      players: players,
+      handSize: i('handSize', handSize, 7, 14),
+      jokers: i('jokers', jokers, 0, 4),
+      openMin: i('openMin', openMin, 0, 120),
+      jokerPenalty: i('jokerPenalty', jokerPenalty, 0, 50),
+      konkenDouble: b('konkenDouble', konkenDouble),
+      limit: limit,
+    );
+  }
 
   @override
   bool get counterClockwise => true;
@@ -211,6 +242,63 @@ class KonkenRules extends TableRules {
     return (best, bestV);
   }
 
+
+  /// Masadaki (sıralı) perde [ji]. kart joker ise, yerine [c] konabilir mi.
+  /// Kütte eksik renklerden biri; seride jokerin durduğu yerdeki değer ve
+  /// serinin rengi (As başta 1, sonda 14 sayılır).
+  static bool fitsJoker(List<KCard> meld, int ji, KCard c) {
+    if (ji < 0 || ji >= meld.length || !isJokerCard(meld[ji]) || isJokerCard(c)) return false;
+    final m2 = List.of(meld)..[ji] = c;
+    if (!isMeld(m2)) return false;
+    final nat = [for (var i = 0; i < meld.length; i++) if (!isJokerCard(meld[i])) i];
+    final r0 = rankOf(meld[nat.first]);
+    if (nat.every((i) => rankOf(meld[i]) == r0)) return rankOf(c) == r0;
+    if (suitOf(c) != suitOf(meld[nat.first])) return false;
+    for (final aceHigh in const [false, true]) {
+      int rk(KCard x) => rankOf(x) == 1 && aceHigh ? 14 : rankOf(x);
+      final base = rk(meld[nat.first]) - nat.first;
+      if (!nat.every((i) => rk(meld[i]) - i == base)) continue;
+      final want = base + ji;
+      if (want < 1 || want > 14) return false;
+      return rankOf(c) == (want == 14 ? 1 : want);
+    }
+    return false;
+  }
+
+  /// Joker değişimleri: (eldeki kart, masadaki per sırası). Yalnız açmış
+  /// oyuncu, atıktan alınmış kart beklemiyorken ve alınan joker aynı turda
+  /// kullanılabilecekse.
+  List<TAction> swapActions(TableState s) {
+    final p = s.turn;
+    if (!jokerSwap || !opened(s, p) || s.vars[0] != 1 || s.vars[3] != 0) return const [];
+    final h = s.hands[p];
+    final ms = tableMelds(s);
+    final out = <TAction>[];
+    final seen = <String>{};
+    for (var i = 0; i < ms.length; i++) {
+      for (var ji = 0; ji < ms[i].length; ji++) {
+        if (!isJokerCard(ms[i][ji])) continue;
+        for (final c in h) {
+          if (!fitsJoker(ms[i], ji, c) || !seen.add('$i/${c % 52}')) continue;
+          if (_jokerUsable(s, i, ji, c)) out.add(TAction(6, [c], i));
+        }
+      }
+    }
+    return out;
+  }
+
+  bool _jokerUsable(TableState s, int mi, int ji, KCard c) {
+    final j = tableMelds(s)[mi][ji];
+    final h = [...s.hands[s.turn].where((x) => x != c), j];
+    if (melds(h).any((m) => m.contains(j))) return true;
+    final ms = tableMelds(s);
+    for (var i = 0; i < ms.length; i++) {
+      final m = i == mi ? (List.of(ms[i])..[ji] = c) : ms[i];
+      if (isMeld([...m, j])) return true;
+    }
+    return false;
+  }
+
   // ---------------------------------------------------------------- durum
 
   bool opened(TableState s, int p) => (s.vars[1] >> p) & 1 == 1;
@@ -278,6 +366,7 @@ class KonkenRules extends TableRules {
           if (isMeld([...ms[i], c])) out.add(TAction(3, [c], i));
         }
       }
+      out.addAll(swapActions(s));
     }
     final taken = takenDiscard(s);
     if (taken != null && h.contains(taken)) {
@@ -398,6 +487,22 @@ class KonkenRules extends TableRules {
           h.remove(c);
         }
         _lay(s, a.cards);
+      case 6:
+        // Joker değişimi: gerçek kart jokerin yerine, joker ele; aynı turda
+        // kullanılmalı (atıktan alınan kart gibi işaretlenir).
+        final c = a.cards.first;
+        final i = 3 + a.target;
+        final ji = [for (var k = 0; k < s.piles[i].length; k++) k].firstWhere((k) => fitsJoker(s.piles[i], k, c), orElse: () => -1);
+        if (ji < 0) return;
+        final j = s.piles[i][ji];
+        h.remove(c);
+        s.piles[i][ji] = c;
+        s.piles[i] = _ordered(s.piles[i]);
+        h.add(j);
+        _sort(h);
+        s.vars[3] = j + 1;
+        _refresh(s);
+        return;
       case 3:
         h.remove(a.cards.first);
         final i = 3 + a.target;
@@ -459,6 +564,7 @@ class KonkenRules extends TableRules {
         5 => '${kt(lang, 'meld')} ✓',
         2 => a.cards.map((c) => _name(c, lang)).join(' '),
         3 => '${_name(a.cards.first, lang)} → ${a.target + 1}',
+        6 => '${_name(a.cards.first, lang)} ⇄ ★ ${a.target + 1}',
         _ => '${Strings.tx(lang, 'Atık', 'Discard')}: ${_name(a.cards.first, lang)}',
       };
 
@@ -479,6 +585,9 @@ class KonkenRules extends TableRules {
     }
     final open = l.where((a) => a.kind == 5).toList();
     if (open.isNotEmpty) return open.first;
+    // Masadaki jokeri al: aynı turda kullanılacağı kesin (yoksa önerilmez).
+    final swap = l.where((a) => a.kind == 6).toList();
+    if (swap.isNotEmpty) return swap.first;
     final meld = l.where((a) => a.kind == 2).toList()..sort((a, b) => b.cards.length.compareTo(a.cards.length));
     if (meld.isNotEmpty) return meld.first;
     final lay = l.where((a) => a.kind == 3 && !isJokerCard(a.cards.first)).toList();

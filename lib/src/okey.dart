@@ -1157,7 +1157,11 @@ class Okey101Rules extends OkeyRules {
     final mult = (okeyOut ? 2 : 1) * (pairWin ? 2 : 1);
     for (var p = 0; p < seats; p++) {
       int pen;
-      if (p == winner) {
+      if (partners && winner >= 0 && p == (winner + 2) % seats) {
+        // Eşli 101: bitirenin eşi bu el ceza da ödül de yazmaz
+        // (okey-gg.pages.dev/101/scoring, "Duo"); oyun içi cezaları kalır.
+        pen = 0;
+      } else if (p == winner) {
         pen = elden ? -202 * (okeyOut ? 2 : 1) : -101 * mult;
       } else if (elden) {
         pen = 404 * (okeyOut ? 2 : 1);

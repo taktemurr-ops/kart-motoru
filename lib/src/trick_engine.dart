@@ -219,6 +219,37 @@ abstract class TrickRules {
     }
   }
 
+  // ---- el dışında kalan koltuklar (Euchre'de tek başına oynayanın eşi) ----
+  /// Koltuk bu elde oynamıyor mu (kartları kapalı, sıra ona gelmez).
+  bool sitsOut(TrickState s, int seat) => false;
+
+  /// Sıradaki oynayan koltuk (el dışındakiler atlanır).
+  int nextSeat(TrickState s, int seat) {
+    var n = (seat + 1) % seats;
+    for (var g = 0; g < seats && sitsOut(s, n); g++) {
+      n = (n + 1) % seats;
+    }
+    return n;
+  }
+
+  /// Bir eldeki kart sayısı (oynayan koltuk sayısı).
+  int trickSize(TrickState s) {
+    var n = 0;
+    for (var p = 0; p < seats; p++) {
+      if (!sitsOut(s, p)) n++;
+    }
+    return n;
+  }
+
+  /// Eldeki [i]. kartı oynayan koltuk ([leader] verilmezse elin sahibi).
+  int trickSeat(TrickState s, int i, [int? leader]) {
+    var p = leader ?? s.leader;
+    for (var k = 0; k < i; k++) {
+      p = nextSeat(s, p);
+    }
+    return p;
+  }
+
   // ---- oyun ----
   /// Varsayılan: renge uymak zorunlu.
   List<KCard> legalPlays(TrickState s, int seat) {
@@ -238,7 +269,7 @@ abstract class TrickRules {
     for (var i = 1; i < s.trick.length; i++) {
       if (beats(s, s.trick[i], s.trick[best], lead)) best = i;
     }
-    return (s.leader + best) % seats;
+    return trickSeat(s, best);
   }
 
   bool beats(TrickState s, KCard a, KCard b, int lead) {
@@ -256,7 +287,7 @@ abstract class TrickRules {
     s.trick.add(c);
     s.played.add(c);
     onPlay(s, seat, c);
-    if (s.trick.length == seats) {
+    if (s.trick.length == trickSize(s)) {
       final w = trickWinner(s);
       s.tricks[w]++;
       s.taken[w].addAll(s.trick);
@@ -271,7 +302,7 @@ abstract class TrickRules {
         onHandOver(s);
       }
     } else {
-      s.turn = (seat + 1) % seats;
+      s.turn = nextSeat(s, seat);
     }
   }
 

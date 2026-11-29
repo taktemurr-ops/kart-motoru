@@ -131,7 +131,7 @@ class TrickAI {
         bestIx = i;
       }
     }
-    final winnerSeat = (s.leader + bestIx) % s.seats;
+    final winnerSeat = rules.trickSeat(s, bestIx);
     final partnerWinning = winnerSeat != seat && rules.teammates(s, seat, winnerSeat);
     int low(KCard a, KCard b) => (rules.strength(a) + (rules.isTrump(s, a) ? 40 : 0))
         .compareTo(rules.strength(b) + (rules.isTrump(s, b) ? 40 : 0));
@@ -142,7 +142,7 @@ class TrickAI {
     }
     if (partnerWinning) return sorted.first;
     final winners = sorted.where((c) => rules.beats(s, c, best, lead)).toList();
-    final last = s.trick.length == s.seats - 1;
+    final last = s.trick.length == rules.trickSize(s) - 1;
     if (winners.isNotEmpty && (last || r.chance(0.6))) return winners.first;
     return sorted.first;
   }

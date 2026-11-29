@@ -87,8 +87,29 @@ mixin _NameTrump on TrickRules {
 /// bower) en büyük, aynı renkteki diğer vale (sol bower) ikinci koz.
 /// Kozu söyleyen taraf 3 el alırsa 1, beşini alırsa 2 puan; alamazsa
 /// karşı taraf 2 puan yazar.
+///
+/// Tek başına oynama (pagat.com/euchre/euchre.html): kozu söyleyen, söylerken
+/// "tek başıma" diyebilir; eşi kartlarını kapatır ve o el oynamaz. İlk eli
+/// tek oynayanın solundaki açar. Beş eli de alırsa 4 puan, 3–4 el 1 puan,
+/// alamazsa karşı taraf 2 puan. Dağıtanın eşi ilk turda açık kartı söyleyip
+/// tek başına oynarsa dağıtan oynamadığı için açık kartı da almaz.
 class EuchreRules extends TrickRules with _NameTrump {
-  const EuchreRules();
+  /// Tek başına oynamaya izin (ev kuralı; varsayılan açık).
+  final bool allowAlone;
+  const EuchreRules({this.allowAlone = true});
+
+  /// Tek başına koz söyleme teklifleri: 200 + renk.
+  static const aloneBase = 200;
+
+  /// Bu elde kozu söyleyen tek başına mı oynuyor (contract 1).
+  bool alone(TrickState s) => s.contract == 1 && s.declarer >= 0;
+
+  @override
+  bool sitsOut(TrickState s, int seat) => alone(s) && seat == s.partnerOf(s.declarer);
+
+  /// Elin bu kadar gücü olunca bot tek başına oynar (sağ + sol vale + koz As
+  /// + bir koz ya da yan As kadar).
+  static const aloneThreshold = 3.6;
 
   @override
   MatchFormat get matchFormat => const MatchFormat(target: 10);
@@ -116,8 +137,16 @@ class EuchreRules extends TrickRules with _NameTrump {
       : super.bidPrompt(s, lang);
 
   @override
-  List<int> legalBids(TrickState s, int seat) =>
-      _discarding(s) ? List.of(s.hands[seat]) : super.legalBids(s, seat);
+  List<int> legalBids(TrickState s, int seat) {
+    if (_discarding(s)) return List.of(s.hands[seat]);
+    final base = super.legalBids(s, seat);
+    return [...base, if (allowAlone) for (final b in base) if (b >= _NameTrump.trumpBase) b - _NameTrump.trumpBase + aloneBase];
+  }
+
+  @override
+  String bidLabel(int bid, String lang) => bid >= aloneBase
+      ? '${_suitSym[bid - aloneBase]} ${Strings.pick(_tAlone, lang)}'
+      : super.bidLabel(bid, lang);
 
   @override
   void applyBid(TrickState s, int seat, int bid) {
@@ -128,14 +157,36 @@ class EuchreRules extends TrickRules with _NameTrump {
       return;
     }
     final round1 = s.bidTurns < seats;
-    super.applyBid(s, seat, bid);
-    if (bid >= _NameTrump.trumpBase && round1) {
+    final lone = bid >= aloneBase;
+    final b = lone ? bid - aloneBase + _NameTrump.trumpBase : bid;
+    super.applyBid(s, seat, b);
+    if (b < _NameTrump.trumpBase) return;
+    final partner = s.partnerOf(seat);
+    if (lone) {
+      s.contract = 1;
+      // Eşin kartları kapanır: elden çıkar (oyunda yok).
+      s.kitty.addAll(s.hands[partner]);
+      s.hands[partner].clear();
+    }
+    if (round1 && !(lone && partner == s.dealer)) {
       // Açık kart dağıtanın eline geçer; dağıtan bir kart atar.
       final up = s.kitty.removeAt(0);
       s.hands[s.dealer].add(up);
       sortHand(s.hands[s.dealer], s.trump);
       s.aux = 1;
       s.turn = s.dealer;
+    }
+  }
+
+  @override
+  void finishBidding(TrickState s) {
+    super.finishBidding(s);
+    if (alone(s)) {
+      s.leader = (s.declarer + 1) % seats;
+      s.turn = s.leader;
+    } else if (sitsOut(s, s.leader)) {
+      s.leader = nextSeat(s, s.leader);
+      s.turn = s.leader;
     }
   }
 
@@ -152,7 +203,20 @@ class EuchreRules extends TrickRules with _NameTrump {
       pool.sort((a, b) => power(s, a).compareTo(power(s, b)));
       return pool.first;
     }
-    return super.aiBid(s, seat, r);
+    final legal = legalBids(s, seat);
+    var best = -1, bestV = -1.0;
+    for (final b in legal) {
+      if (b < _NameTrump.trumpBase || b >= aloneBase) continue;
+      final v = trumpStrength(s.hands[seat], b - _NameTrump.trumpBase);
+      if (v > bestV) {
+        bestV = v;
+        best = b;
+      }
+    }
+    if (legal.contains(0) && bestV < bidThreshold + (r.nextInt(3) - 1) * 0.2) return 0;
+    final lone = best - _NameTrump.trumpBase + aloneBase;
+    if (bestV >= aloneThreshold && legal.contains(lone)) return lone;
+    return best;
   }
 
   @override
@@ -203,7 +267,7 @@ class EuchreRules extends TrickRules with _NameTrump {
     if (s.declarer < 0) return out;
     final t = makersTricks(s);
     final mk = s.declarer % 2;
-    final mkPts = t == 5 ? 2 : (t >= 3 ? 1 : 0);
+    final mkPts = t == 5 ? (alone(s) ? 4 : 2) : (t >= 3 ? 1 : 0);
     final dfPts = t >= 3 ? 0 : 2;
     for (var p = 0; p < seats; p++) {
       out[p] = p % 2 == mk ? mkPts : dfPts;
@@ -215,9 +279,12 @@ class EuchreRules extends TrickRules with _NameTrump {
   String status(TrickState s, String lang) {
     final m = makersText(s, lang);
     if (m.isEmpty) return '${kt(lang, 'upCard')}: ${_suitSym[suitOf(s.kitty.first)]}';
-    return m;
+    return alone(s) ? '$m · ${Strings.pick(_tAlone, lang)}' : m;
   }
 }
+
+// tr en de es fr ar fa he ur ru uk pl cs ro hu el it pt nl sv da nb fi ja ko zh hi bn id ms th vi fil
+const _tAlone = ['Tek başına', 'Alone', 'Allein', 'Solo', 'Seul', 'منفرداً', 'تنها', 'לבד', 'اکیلے', 'Один', 'Сам', 'Sam', 'Sám', 'Singur', 'Egyedül', 'Μόνος', 'Da solo', 'Sozinho', 'Alleen', 'Ensam', 'Alene', 'Alene', 'Yksin', '単独', '단독', '单打', 'अकेले', 'একা', 'Sendiri', 'Bersendirian', 'เดี่ยว', 'Một mình', 'Mag-isa'];
 
 // ---------------------------------------------------------------- Belote ailesi
 

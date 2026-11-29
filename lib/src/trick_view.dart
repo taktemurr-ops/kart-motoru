@@ -314,7 +314,7 @@ class _TrickViewState extends State<TrickHandView> {
     final leader = s.leader;
     rules.play(s, seat, c);
     ctx.sfx(Sfx.place);
-    if (before.length == s.seats - 1) {
+    if (s.trick.isEmpty && before.isNotEmpty) {
       // El tamamlandı: kartları kısa süre göster, kazananı işaretle.
       setState(() {
         _shownTrick = [...before, c];
@@ -637,7 +637,7 @@ class _TrickViewState extends State<TrickHandView> {
       child: Stack(clipBehavior: Clip.none, children: [
         for (var i = 0; i < cards.length; i++)
           () {
-            final seat = (leader + i) % s.seats;
+            final seat = rules.trickSeat(s, i, leader);
             final a = _seatAlign(seat);
             final win = winner == seat && (review || _shownTrick.isNotEmpty);
             final card = Transform.rotate(
@@ -653,7 +653,7 @@ class _TrickViewState extends State<TrickHandView> {
               child: review
                   ? card
                   : TweenAnimationBuilder<double>(
-                      key: ValueKey('t${s.played.length ~/ s.seats}_${cards[i]}'),
+                      key: ValueKey('t${s.winners.length}_${cards[i]}'),
                       tween: Tween(begin: 0, end: 1),
                       duration: Duration(milliseconds: fast ? 1 : 280),
                       curve: Curves.easeOutCubic,

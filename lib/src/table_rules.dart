@@ -4,6 +4,7 @@ import 'package:studio_core/core/missions.dart';
 import 'package:studio_core/core/rng.dart';
 import 'package:studio_core/core/stats.dart';
 import 'package:studio_core/core/strings.dart';
+import 'package:studio_core/experience/house_rules.dart' show HouseRules;
 
 import 'cards.dart';
 import 'kart_texts.dart';
@@ -106,7 +107,7 @@ class TableGameRules extends GameRules<TableLevel> {
   @override
   TableLevel generate(LevelSpec spec) {
     final d = spec.difficulty.clamp(1, 10);
-    final rules = rulesFor(d).forDifficulty(d);
+    final rules = rulesFor(d).forDifficulty(d).withHouseRules(HouseRules.fromMechanics(spec.mechanics));
     final r = SeededRandom(mixSeed([spec.seed, 3131]));
     final deck = rules.deck();
     shuffleCards(deck, r);
