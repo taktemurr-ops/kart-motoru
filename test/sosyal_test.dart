@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kart_motoru/kart_motoru.dart';
 import 'package:studio_core/app/game_api.dart';
 import 'package:studio_core/app/turn_clock.dart';
+import 'package:studio_core/core/game_rules.dart';
 import 'package:studio_core/core/level_plan.dart';
 import 'package:studio_core/online/online.dart';
 import 'package:studio_core/online/online_service.dart';
@@ -40,7 +41,7 @@ PlayContext _ctx(GeneratedLevel gl, OnlineMatchLink link, void Function(RoundRes
 void main() {
   tearDown(() => TurnClock.seconds = 30);
 
-  for (final c in [
+  for (final c in <(String, GameRules, int, int)>[
     ('Pişti', TableGameRules(gameId: 'oyun-pisti', rulesFor: (_) => const PistiRules()), 2, 2),
     ('101 Okey 2+2 bot', TableGameRules(gameId: 'oyun-101-okey', rulesFor: (_) => const Okey101Rules(), aiScale: 0.1), 4, 2),
     ('Batak 2+2 bot', TrickGameRules(gameId: 'oyun-batak', rulesFor: (_) => const BatakRules()), 4, 2),
