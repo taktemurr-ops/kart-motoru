@@ -1,0 +1,29 @@
+name: ek6 dny shots
+on:
+  push:
+    branches: [tmp-ek6-dny-shots]
+permissions:
+  contents: write
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: "3.47.9"
+          channel: stable
+          cache: true
+      - run: sudo apt-get install -y -q fonts-noto-core fonts-noto-cjk >/dev/null 2>&1 || true
+      - run: flutter pub get
+      - run: SHOTS_DIR=$PWD/shots flutter test --tags shots --run-skipped test/ek6_shots_test.dart
+      - name: push small jpegs
+        if: always()
+        run: |
+          mkdir out
+          python3 -m pip install -q pillow
+          python3 -c "import glob,os;from PIL import Image;[Image.open(f).convert('RGB').resize((lambda w,h,k:(int(w*k),int(h*k)))(*Image.open(f).size,min(1,720/max(Image.open(f).size)))).save('out/'+os.path.basename(f)[:-4]+'.jpg',quality=70) for f in glob.glob('shots/*.png')]"
+          cd out && git init -q && git checkout -q -b tmp-ek6-dny-shots-out && git add . \
+            && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm shots \
+            && git push "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" tmp-ek6-dny-shots-out
