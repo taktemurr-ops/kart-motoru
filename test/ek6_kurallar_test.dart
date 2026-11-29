@@ -69,7 +69,13 @@ void main() {
         [c(5, kHearts), j0, c(7, kHearts)],
       ];
       expect(k.legalActions(table([c(6, kHearts), c(9, kClubs), c(9, kDiamonds)], melds, opened: false)).where((a) => a.kind == 6), isEmpty);
-      expect(k.legalActions(table([c(6, kHearts), c(2, kSpades), c(4, kClubs)], melds)).where((a) => a.kind == 6), isEmpty);
+      // Küt dörde tamamlanınca joker başka yere işlenemiyor ve elde per yok.
+      final full = [
+        [c(7, kSpades), c(7, kHearts), c(7, kDiamonds), j0],
+      ];
+      expect(k.legalActions(table([c(7, kClubs), c(2, kSpades), c(4, kClubs)], full)).where((a) => a.kind == 6), isEmpty);
+      // Seriye geri işlenebiliyorsa (4 ya da 8) değişim geçerli.
+      expect(k.legalActions(table([c(6, kHearts), c(2, kSpades), c(4, kClubs)], melds)).where((a) => a.kind == 6), isNotEmpty);
       const off = KonkenRules(jokerSwap: false);
       expect(off.legalActions(table([c(6, kHearts), c(9, kClubs), c(9, kDiamonds)], melds)).where((a) => a.kind == 6), isEmpty);
     });
