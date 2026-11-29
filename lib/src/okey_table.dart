@@ -389,10 +389,14 @@ extension _OkeyTable on _TableViewState {
 
   // ---- Parçalar ----------------------------------------------------------------
 
-  Widget _okTile(KCard t, double w, {bool up = true, bool hl = false, bool dim = false}) => SizedBox(
-        width: w,
-        height: w * rules.tileAspect,
-        child: CustomPaint(painter: _OkTileP(t, up, _style, hl, dim, up && _okJoker(t) && !isOkeyFalseJoker(t))),
+  Widget _okTile(KCard t, double w, {bool up = true, bool hl = false, bool dim = false}) => Semantics(
+        // Ekran okuyucu: "Kırmızı 7", okeyse "Okey" eki.
+        label: up ? '${pieceName(ctx, t, tileStyle: kTileOkey)}${_okJoker(t) && !isOkeyFalseJoker(t) ? ' (okey)' : ''}' : null,
+        child: SizedBox(
+          width: w,
+          height: w * rules.tileAspect,
+          child: CustomPaint(painter: _OkTileP(t, up, _style, hl, dim, up && _okJoker(t) && !isOkeyFalseJoker(t))),
+        ),
       );
 
   Widget _okAvatar(int seat, double d) {
@@ -813,13 +817,18 @@ extension _OkeyTable on _TableViewState {
                     data: t,
                     feedback: Material(color: Colors.transparent, child: Transform.scale(scale: 1.15, child: _okTile(t, tw))),
                     childWhenDragging: Opacity(opacity: 0.25, child: Padding(padding: const EdgeInsets.only(top: 7), child: tile)),
-                    child: GestureDetector(
+                    child: Semantics(
+                      button: true,
+                      selected: sel,
+                      onTap: () => _okTap(t),
+                      child: GestureDetector(
                       onTap: () => _okTap(t),
                       child: AnimatedPadding(
                         duration: const Duration(milliseconds: 140),
                         padding: EdgeInsets.only(top: sel ? 0 : 7, left: 1, right: 1),
                         child: tile,
                       ),
+                    ),
                     ),
                   ),
                   );
@@ -952,6 +961,11 @@ extension _OkeyTable on _TableViewState {
                 btn(okt(_lang, 'runs'), Icons.view_week_rounded, _cover ? null : () => _okArrange(false)),
                 const SizedBox(width: 6),
                 btn(okt(_lang, 'pairs'), Icons.drag_indicator_rounded, _cover ? null : () => _okArrange(true)),
+                // Sesli komut: taş masasında "çek" desteden çeker.
+                if (VoiceButton.wanted(ctx.extras)) ...[
+                  const SizedBox(width: 6),
+                  VoiceButton(extras: ctx.extras, size: 36, enabled: !_busy && !_cover, onCommand: _voice),
+                ],
                 if (o != null && ctx.match == null) ...[
                   const SizedBox(width: 6),
                   Semantics(

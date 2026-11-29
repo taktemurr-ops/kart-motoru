@@ -9,6 +9,8 @@ import 'package:studio_core/core/net_texts.dart';
 import 'package:studio_core/core/game_rules.dart';
 import 'package:studio_core/core/rng.dart';
 import 'package:studio_core/core/strings.dart';
+import 'package:studio_core/experience/a11y.dart' show VoiceAction, VoiceCommand;
+import 'package:studio_core/experience/voice.dart';
 
 import 'card_painter.dart';
 import 'domino.dart';
@@ -21,6 +23,8 @@ import 'match_view.dart';
 import 'studio_chrome.dart';
 import 'table_seats.dart';
 import 'tile_painter.dart';
+import 'voice_input.dart';
+import 'xp.dart';
 import 'cards.dart';
 import 'table_ai.dart';
 import 'table_engine.dart';
@@ -183,7 +187,13 @@ class _TableViewState extends State<TableHandView> {
     _seconds = (ctx.resume['secs'] as num?)?.toInt() ?? 0;
     _hints = (ctx.resume['hints'] as num?)?.toInt() ?? 0;
     final r = SeededRandom(mixSeed([level.seed, 77, _seconds]));
-    ais = [for (var p = 0; p < s.seats; p++) TableAI(rules, level.aiSamples, r)];
+    // Rakip gücü (uyarlanır zorluk / rahat mod): benzetim sayısı ya da taş
+    // oyunlarında botun ustalık düzeyi ölçeklenir.
+    final r0 = rules;
+    final botRules = r0 is OkeyRules ? r0.forDifficulty(strengthSkill(ctx, r0.skill)) : r0;
+    ais = [for (var p = 0; p < s.seats; p++) TableAI(botRules, strengthSamples(ctx, level.aiSamples), r)];
+    ctx.extras.recorder.scale = rules.coachScale;
+    installVoiceInput();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!_ended && mounted) setState(() => _seconds++);
     });
@@ -219,7 +229,55 @@ class _TableViewState extends State<TableHandView> {
 
   void _persist() => ctx.saveResume({'snap': s.serialize(), 'secs': _seconds, 'hints': _hints});
 
-  Duration get _pace => ctx.reducedMotion ? const Duration(milliseconds: 150) : const Duration(milliseconds: 650);
+  Duration get _pace => paced(ctx, const Duration(milliseconds: 650));
+
+  // ---- Tekrar ve koç -------------------------------------------------------------
+  final List<int> _undoRec = [];
+
+  String _actionName(TAction a) {
+    final cards = piecesName(ctx, a.cards, tileStyle: rules.tileStyle);
+    if (rules.isCardPlay(a)) return cards;
+    final l = rules.actionLabel(a, ctx.lang);
+    return cards.isEmpty ? l : '$l: $cards';
+  }
+
+  /// Hamleyi kaydeder; oyuncunun hamlesi motorun botuyla değerlendirilir.
+  void _record(int seat, TAction a, {bool evaluate = false}) {
+    double? played, best;
+    String? bestLabel;
+    if (evaluate) {
+      final v = TableAI(rules, 16, SeededRandom(mixSeed([level.seed, _seconds, s.hands[seat].length, 13]))).values(s);
+      if (v.isNotEmpty && v.containsKey(a)) {
+        final top = v.entries.reduce((x, y) => y.value > x.value ? y : x);
+        played = v[a];
+        best = top.value;
+        if (top.key != a && top.value > played! + 1e-9) bestLabel = _actionName(top.key);
+      }
+    }
+    recordMove(ctx,
+        seat: seat, move: a.toJson().join(','), label: _actionName(a), played: played, best: best, bestLabel: bestLabel);
+  }
+
+  /// Sesli komut: "kupa yedi at" eldeki kartı oynar; "çek" desteden çeker.
+  bool _voice(VoiceCommand cmd) {
+    if (_ended || _busy || !_isLocal(s.turn) || s.turn != me || _cover || s.over) return false;
+    final legal = rules.legalActions(s);
+    if (cmd.action == VoiceAction.play) {
+      final c = voiceCard(cmd, s.hands[me]);
+      if (c == null) return false;
+      final plays = legal.where((a) => a.cards.length == 1 && a.cards.first == c).toList();
+      if (plays.isEmpty) return false;
+      _human(plays.firstWhere(rules.isCardPlay, orElse: () => plays.first));
+      return true;
+    }
+    if (cmd.action == VoiceAction.draw) {
+      final d = legal.where((a) => a.cards.isEmpty && a.target <= 0).toList();
+      if (d.isEmpty) return false;
+      _human(d.first);
+      return true;
+    }
+    return false;
+  }
 
   Future<void> _advance() async {
     if (_busy) return;
@@ -240,6 +298,7 @@ class _TableViewState extends State<TableHandView> {
         act = ais[seat].choose(s);
         if (mt != null) unawaited(mt.send('${rules.legalActions(s).indexOf(act)}', asSeat: seat));
       }
+      _record(seat, act);
       final before = s.captured.fold<int>(0, (a, c) => a + c.length);
       _apply(act);
       final after = s.captured.fold<int>(0, (a, c) => a + c.length);
@@ -284,6 +343,8 @@ class _TableViewState extends State<TableHandView> {
     }
     unawaited(_match?.send('${legal.indexOf(a)}'));
     _undo.add(s.serialize());
+    _undoRec.add(ctx.extras.recorder.moves.length);
+    _record(s.turn, a, evaluate: !auto);
     final who = s.turn;
     final before = s.captured[who].length;
     _apply(a);
@@ -322,6 +383,11 @@ class _TableViewState extends State<TableHandView> {
 
   void _doUndo() {
     if (_undo.isEmpty || _busy || _ended || _match != null || ctx.passAndPlay) return;
+    final rec = ctx.extras.recorder.moves;
+    if (_undoRec.isNotEmpty) {
+      final n = _undoRec.removeLast();
+      if (n < rec.length) rec.length = n;
+    }
     setState(() {
       s = TableState.fromJson(_undo.removeLast());
       _undos++;
@@ -412,11 +478,29 @@ class _TableViewState extends State<TableHandView> {
         )
       : kartCardStyle(context, ctx, spanish: rules.spanishDeck);
 
-  Widget _card(KCard c, double w, {bool up = true, bool dim = false, bool hl = false}) => SizedBox(
-        width: w,
-        height: w * rules.tileAspect,
-        child: CustomPaint(painter: _CardP(c, up, _style, dim, hl, rules.tileStyle)),
+  Widget _card(KCard c, double w, {bool up = true, bool dim = false, bool hl = false}) => Semantics(
+        label: up ? pieceName(ctx, c, tileStyle: rules.tileStyle) : null,
+        child: SizedBox(
+          width: w,
+          height: w * rules.tileAspect,
+          child: CustomPaint(painter: _CardP(c, up, _style, dim, hl, rules.tileStyle)),
+        ),
       );
+
+  /// Elde bir kart: ad, dokunma ve (yalnız tek kartlık oyunda) masaya sürükleme.
+  Widget _handCard(KCard c, List<TAction> legal, Widget child) => PlayablePiece(
+        ctx: ctx,
+        card: c,
+        label: pieceName(ctx, c, tileStyle: rules.tileStyle),
+        enabled: legal.any((a) => rules.isCardPlay(a) && a.cards.first == c),
+        onTap: () => _tapCard(c),
+        child: child,
+      );
+
+  void _dropCard(KCard c) {
+    final plays = rules.legalActions(s).where((x) => rules.isCardPlay(x) && x.cards.first == c);
+    if (plays.isNotEmpty) _human(plays.first);
+  }
 
   String _seatName(int seat) {
     if (_multi && (ctx.passAndPlay || ctx.role(seat) != SeatRole.ai)) {
@@ -466,10 +550,7 @@ class _TableViewState extends State<TableHandView> {
                     duration: const Duration(milliseconds: 180),
                     left: left0 + step * (i - from),
                     top: sel ? 0 : 8,
-                    child: GestureDetector(
-                      onTap: () => _tapCard(c),
-                      child: _card(c, cw, dim: s.turn == me && legal.isNotEmpty && !ok, hl: hl || sel),
-                    ),
+                    child: _handCard(c, legal, _card(c, cw, dim: s.turn == me && legal.isNotEmpty && !ok, hl: hl || sel)),
                   );
                 }(),
             ]);
@@ -615,10 +696,7 @@ class _TableViewState extends State<TableHandView> {
                 final hl = _hint != null && _hint!.cards.contains(c);
                 return Padding(
                   padding: EdgeInsets.only(left: tw * 0.02, right: tw * 0.02, bottom: sel ? 8 : 0, top: sel ? 0 : 8),
-                  child: GestureDetector(
-                    onTap: () => _tapCard(c),
-                    child: _card(c, tw, dim: s.turn == me && legal.isNotEmpty && !ok, hl: hl || sel),
-                  ),
+                  child: _handCard(c, legal, _card(c, tw, dim: s.turn == me && legal.isNotEmpty && !ok, hl: hl || sel)),
                 );
               }(),
           ]),
@@ -705,7 +783,12 @@ class _TableViewState extends State<TableHandView> {
         ] else
           // Kart masası: rakipler masanın çevresinde (avatar, ad, kapalı kart
           // yelpazesi, puan), yığınlar ortada.
-          Expanded(child: _cardTable(pw)),
+          Expanded(
+              child: PlayDropZone(
+                  accepts: (c) =>
+                      !_busy && s.turn == me && _isLocal(s.turn) && rules.legalActions(s).any((a) => rules.isCardPlay(a) && a.cards.first == c),
+                  onDrop: _dropCard,
+                  child: _cardTable(pw))),
         if (buttons.isNotEmpty && rules.actionsAsBacks)
           // Komşunun elinden kart çekme: kapalı kartlara dokunarak.
           SizedBox(
@@ -786,10 +869,7 @@ class _TableViewState extends State<TableHandView> {
                     duration: const Duration(milliseconds: 180),
                     left: left0 + step * i,
                     top: sel ? 0 : (ok ? 6 : 16),
-                    child: GestureDetector(
-                      onTap: () => _tapCard(c),
-                      child: _card(c, cw, dim: s.turn == me && legal.isNotEmpty && !ok, hl: hl || sel),
-                    ),
+                    child: _handCard(c, legal, _card(c, cw, dim: s.turn == me && legal.isNotEmpty && !ok, hl: hl || sel)),
                   );
                 }(),
             ]);
@@ -797,7 +877,14 @@ class _TableViewState extends State<TableHandView> {
         ),
         Padding(
           padding: const EdgeInsets.only(bottom: 4),
-          child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+          // Tek elle oynama: düğmeler başparmak tarafında.
+          child: Row(
+              mainAxisAlignment: ctx.extras.oneHand
+                  ? (ctx.leftHanded ? MainAxisAlignment.start : MainAxisAlignment.end)
+                  : MainAxisAlignment.spaceEvenly,
+              children: [
+            VoiceButton(extras: ctx.extras, enabled: !_busy && !_ended && s.turn == me, onCommand: _voice),
+            if (ctx.extras.oneHand) const SizedBox(width: 10),
             StudioRoundAction(
                 onPressed: _ended || _busy || !_isLocal(s.turn) || _cover ? null : _useHint,
                 icon: Icons.lightbulb,

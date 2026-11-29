@@ -330,7 +330,24 @@ class BatakRules extends TrickRules {
   /// Koz maça: ihale yok, maça hep kozdur; herkes el sayısı söyler.
   final bool spadesTrump;
   final int minBid;
-  const BatakRules({this.pairs = false, this.spadesTrump = false, this.minBid = 5});
+
+  /// Batma cezası iki kat (ev kuralı): batan ihale `-2 × ihale` yazar.
+  final bool doublePenalty;
+  const BatakRules({this.pairs = false, this.spadesTrump = false, this.minBid = 5, this.doublePenalty = false});
+
+  /// Ev kuralları: çeşit (ihaleli / eşli / koz maça) ve batma cezası.
+  @override
+  TrickRules withHouseRules(Map<String, Object> r) {
+    if (r.isEmpty) return this;
+    final v = r['variant'];
+    final pen = r['penalty'];
+    return BatakRules(
+      pairs: v == null ? pairs : v == 'esli',
+      spadesTrump: v == null ? spadesTrump : v == 'koz_maca',
+      minBid: minBid,
+      doublePenalty: pen == null ? doublePenalty : pen == 'double',
+    );
+  }
 
   /// Batak maçı genellikle belli sayıda el oynanır.
   @override
@@ -482,9 +499,9 @@ class BatakRules extends TrickRules {
       final t = pairs ? s.tricks[p] + s.tricks[s.partnerOf(p)] : s.tricks[p];
       if (spadesTrump) {
         final b = s.bids[p] ?? 0;
-        out[p] = s.tricks[p] >= b ? b * 10 + (s.tricks[p] - b) : -b * 10;
+        out[p] = s.tricks[p] >= b ? b * 10 + (s.tricks[p] - b) : -b * 10 * (doublePenalty ? 2 : 1);
       } else if (p == s.declarer || (pairs && s.partnerOf(p) == s.declarer)) {
-        out[p] = t >= s.contract ? t : -s.contract;
+        out[p] = t >= s.contract ? t : -s.contract * (doublePenalty ? 2 : 1);
       } else {
         out[p] = t;
       }
@@ -752,7 +769,18 @@ class KingRules extends TrickRules {
   @override
   bool get counterClockwise => true;
 
-  const KingRules();
+  /// Rıfkı zorunlu (ev kuralı, varsayılan açık): Rıfkı'da kupa papazı,
+  /// renk bitince ya da masada daha büyük kupa varken atılmak zorundadır.
+  final bool rifkiForced;
+  const KingRules({this.rifkiForced = true});
+
+  @override
+  TrickRules withHouseRules(Map<String, Object> r) {
+    final f = r['rifkiForced'];
+    return f is bool && f != rifkiForced ? KingRules(rifkiForced: f) : this;
+  }
+
+  bool _forces(TrickState s) => s.contract != 5 || rifkiForced;
 
   /// King: 20 el; her oyuncu sırası gelince 3 ceza ve 2 koz seçer.
   @override
@@ -832,7 +860,7 @@ class KingRules extends TrickRules {
       // Ceza oyunlarında: masada o renkten daha büyük kart varsa, elindeki
       // ceza kartını (ör. papaz düştükten sonra kız, as düştükten sonra
       // rıfkı) vermek zorunludur.
-      if (const {1, 2, 3, 5}.contains(s.contract)) {
+      if (const {1, 2, 3, 5}.contains(s.contract) && _forces(s)) {
         var hi = 0;
         for (final c in s.trick) {
           if (suitOf(c) == lead && strength(c) > hi) hi = strength(c);
@@ -847,7 +875,7 @@ class KingRules extends TrickRules {
       final tr = h.where((c) => suitOf(c) == s.trump).toList();
       if (tr.isNotEmpty) return tr;
     }
-    final pen = h.where((c) => _penalty(s, c)).toList();
+    final pen = _forces(s) ? h.where((c) => _penalty(s, c)).toList() : const <KCard>[];
     if (pen.isNotEmpty) return pen;
     return List.of(h);
   }

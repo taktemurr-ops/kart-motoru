@@ -10,6 +10,8 @@ import 'package:studio_core/core/net_texts.dart';
 import 'package:studio_core/core/game_rules.dart';
 import 'package:studio_core/core/rng.dart';
 import 'package:studio_core/core/strings.dart';
+import 'package:studio_core/experience/a11y.dart' show VoiceAction, VoiceCommand;
+import 'package:studio_core/experience/voice.dart';
 
 import 'card_painter.dart';
 import 'table_theme.dart';
@@ -20,6 +22,8 @@ import 'table_seats.dart';
 import 'trick_ai.dart';
 import 'trick_engine.dart';
 import 'trick_rules.dart';
+import 'voice_input.dart';
+import 'xp.dart';
 
 /// Rakipli kart oyunlarının ekranı: bölüm modunda tek el ([TrickHandView]);
 /// "Maç" modunda (ve isteğe bağlı olarak çok oyunculu masada) hedef puana
@@ -180,8 +184,11 @@ class _TrickViewState extends State<TrickHandView> {
     final r = SeededRandom(mixSeed([level.seed, 99, _seconds]));
     ais = [
       for (var p = 0; p < s.seats; p++)
-        TrickAI(rules, rules.partnerships && p == 2 ? 16 : level.aiSamples, r),
+        // Rakip gücü (uyarlanır zorluk / rahat mod) benzetim sayısını ölçekler;
+        // eşimiz her zaman iyi oynar.
+        TrickAI(rules, rules.partnerships && p == 2 ? 16 : strengthSamples(ctx, level.aiSamples), r),
     ];
+    installVoiceInput();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!_ended && mounted) setState(() => _seconds++);
     });
@@ -219,7 +226,69 @@ class _TrickViewState extends State<TrickHandView> {
 
   void _persist() => ctx.saveResume({'snap': s.serialize(), 'secs': _seconds, 'hints': _hints});
 
-  Duration get _pace => ctx.reducedMotion ? const Duration(milliseconds: 150) : const Duration(milliseconds: 520);
+  Duration get _pace => paced(ctx, const Duration(milliseconds: 520));
+
+  // ---- Tekrar ve koç -------------------------------------------------------------
+  /// Geri alınca hamle günlüğü de o ana döner.
+  final List<int> _undoRec = [];
+
+  /// Kararların ortalama değer aralığı: koçun "büyük hata" ölçeği buna uyar.
+  double _spreadSum = 0;
+  int _spreadN = 0;
+
+  String _cardName(KCard c) => pieceName(ctx, c);
+
+  /// Oyuncunun kartını, oynamadan önce motorun botuyla değerlendirip kaydeder.
+  void _recordPlay(int seat, KCard c, {bool evaluate = false}) {
+    double? played, best;
+    String? bestLabel;
+    if (evaluate) {
+      final v = TrickAI(rules, 24, SeededRandom(mixSeed([level.seed, _seconds, s.hands[seat].length, 11]))).values(s, seat);
+      if (v.isNotEmpty && v.containsKey(c)) {
+        final top = v.entries.reduce((a, b) => b.value > a.value ? b : a);
+        final lo = v.values.reduce((a, b) => a < b ? a : b);
+        played = v[c];
+        best = top.value;
+        if (top.key != c) bestLabel = _cardName(top.key);
+        if (top.value - lo > 1e-9) {
+          _spreadSum += top.value - lo;
+          _spreadN++;
+          ctx.extras.recorder.scale = (_spreadSum / _spreadN).clamp(1.0, 1e6).toDouble();
+        }
+      }
+    }
+    recordMove(ctx,
+        seat: seat, move: 'c:$c', label: _cardName(c), played: played, best: best, bestLabel: bestLabel);
+  }
+
+  void _recordBid(int seat, int b) =>
+      recordMove(ctx, seat: seat, move: 'b:$b', label: '${Strings.tx(ctx.lang, 'İhale', 'Bid')}: ${rules.bidLabel(b, ctx.lang)}');
+
+  void _pushUndo() {
+    _undo.add(s.serialize());
+    _undoRec.add(ctx.extras.recorder.moves.length);
+  }
+
+  /// Sesli komut: "kupa yedi at" eldeki yasal kartı oynar, "pas" ihalede pas der.
+  bool _voice(VoiceCommand cmd) {
+    if (_ended || _busy || !_myTurn) return false;
+    if (cmd.action == VoiceAction.play && s.phase == TrickPhase.play) {
+      final c = voiceCard(cmd, s.hands[s.turn]);
+      if (c == null || !rules.legalPlays(s, s.turn).contains(c)) return false;
+      _humanPlay(c);
+      return true;
+    }
+    if (cmd.action == VoiceAction.pass && s.phase == TrickPhase.bidding && !rules.cardBidding(s)) {
+      final pass = Strings.tx(ctx.lang, 'Pas', 'Pass');
+      for (final b in rules.legalBids(s, s.turn)) {
+        if (rules.bidLabel(b, ctx.lang) == pass) {
+          _humanBid(b);
+          return true;
+        }
+      }
+    }
+    return false;
+  }
 
   /// Yapay zekâ koltuklarını sırası gelince oynat.
   Future<void> _advance() async {
@@ -240,6 +309,7 @@ class _TrickViewState extends State<TrickHandView> {
       if (s.phase == TrickPhase.bidding) {
         final b = ais[seat].bid(s, seat);
         if (mt != null) unawaited(mt.send('b:$b', asSeat: seat));
+        _recordBid(seat, b);
         rules.applyBid(s, seat, b);
         if (rules.biddingOver(s)) _finishBids();
         setState(() {});
@@ -253,6 +323,7 @@ class _TrickViewState extends State<TrickHandView> {
         }
         final c = ais[seat].play(s, seat);
         if (mt != null) unawaited(mt.send('c:${rules.legalPlays(s, seat).indexOf(c)}', asSeat: seat));
+        _recordPlay(seat, c);
         await _playCard(seat, c);
       }
     }
@@ -285,6 +356,7 @@ class _TrickViewState extends State<TrickHandView> {
     if (v == null) return false;
     if (mv.startsWith('b:') && s.phase == TrickPhase.bidding) {
       if (!rules.legalBids(s, seat).contains(v)) return false;
+      _recordBid(seat, v);
       rules.applyBid(s, seat, v);
       if (rules.biddingOver(s)) _finishBids();
       setState(() {});
@@ -299,6 +371,7 @@ class _TrickViewState extends State<TrickHandView> {
     if (mv.startsWith('c:') && s.phase == TrickPhase.play) {
       final legal = rules.legalPlays(s, seat);
       if (v < 0 || v >= legal.length) return false;
+      _recordPlay(seat, legal[v]);
       await _playCard(seat, legal[v]);
       return true;
     }
@@ -349,10 +422,11 @@ class _TrickViewState extends State<TrickHandView> {
     }
     _turn.stop(byPlayer: !auto);
     unawaited(_match?.send('c:${legal.indexOf(c)}'));
-    _undo.add(s.serialize());
+    _pushUndo();
     _hintCard = null;
     _received = const {};
     _busy = true;
+    _recordPlay(seat, c, evaluate: !auto);
     await _playCard(seat, c);
     _busy = false;
     _persist();
@@ -368,7 +442,7 @@ class _TrickViewState extends State<TrickHandView> {
     if (!rules.playActions(s, seat).contains(a)) return;
     _turn.stop(byPlayer: !auto);
     unawaited(_match?.send('a:$a'));
-    _undo.add(s.serialize());
+    _pushUndo();
     rules.applyPlayAction(s, seat, a);
     ctx.sfx(Sfx.tap);
     setState(() {});
@@ -390,7 +464,8 @@ class _TrickViewState extends State<TrickHandView> {
     final seat = s.turn;
     _turn.stop(byPlayer: !auto);
     unawaited(_match?.send('b:$bid'));
-    _undo.add(s.serialize());
+    _pushUndo();
+    _recordBid(seat, bid);
     rules.applyBid(s, seat, bid);
     if (rules.biddingOver(s)) _finishBids();
     setState(() {
@@ -404,6 +479,11 @@ class _TrickViewState extends State<TrickHandView> {
 
   void _doUndo() {
     if (_undo.isEmpty || _busy || _ended || _match != null || ctx.passAndPlay) return;
+    final rec = ctx.extras.recorder.moves;
+    if (_undoRec.isNotEmpty) {
+      final n = _undoRec.removeLast();
+      if (n < rec.length) rec.length = n;
+    }
     setState(() {
       s = TrickState.fromJson(_decode(_undo.removeLast()));
       _undos++;
@@ -570,14 +650,18 @@ class _TrickViewState extends State<TrickHandView> {
         child: Wrap(spacing: mine ? 2 : 1, runSpacing: 2, alignment: WrapAlignment.center, children: [
           for (final c in s.hands[seat])
             playing
-                ? GestureDetector(
+                ? PlayablePiece(
+                    ctx: ctx,
+                    card: c,
+                    label: _cardName(c),
+                    enabled: legal.contains(c),
                     onTap: () => _humanPlay(c),
                     child: Transform.translate(
                       offset: Offset(0, legal.contains(c) ? -3 : 0),
                       child: _card(c, w, dim: !legal.contains(c), hl: legal.contains(c) && _hintCard == c),
                     ),
                   )
-                : _card(c, w),
+                : Semantics(label: _cardName(c), child: _card(c, w)),
         ]),
       ),
     );
@@ -857,7 +941,13 @@ class _TrickViewState extends State<TrickHandView> {
             Center(
               child: Padding(
                 padding: EdgeInsets.only(top: s.seats == 3 ? 0 : 30),
-                child: _trickArea(tw, trickCards, trickLeader, _shownWinner),
+                // Sürükleyerek oynama: el kartı masanın ortasına bırakılır.
+                child: PlayDropZone(
+                  accepts: (c) =>
+                      _myTurn && !_busy && s.phase == TrickPhase.play && rules.legalPlays(s, s.turn).contains(c),
+                  onDrop: _humanPlay,
+                  child: _trickArea(tw, trickCards, trickLeader, _shownWinner),
+                ),
               ),
             ),
             if (_showLast && _lastTrick.isNotEmpty) Center(child: _lastTrickPanel(tw)),
@@ -971,13 +1061,14 @@ class _TrickViewState extends State<TrickHandView> {
                       child: Transform.rotate(
                         angle: t * spread,
                         alignment: Alignment.bottomCenter,
-                        child: Semantics(
-                          button: ok,
-                          label: '${rankLabel(rankOf(c))} ${const ['♠', '♥', '♦', '♣'][suitOf(c)]}',
-                          child: GestureDetector(
-                            onTap: () => picking ? _pickCard(c) : _humanPlay(c),
-                            child: _card(c, cw, dim: dim, hl: _hintCard == c || picked || _received.contains(c)),
-                          ),
+                        child: PlayablePiece(
+                          ctx: ctx,
+                          card: c,
+                          label: _cardName(c),
+                          // Yalnız sırası gelmiş oynanabilir kart masaya sürüklenir.
+                          enabled: ok && _myTurn && !_busy && s.phase == TrickPhase.play,
+                          onTap: () => picking ? _pickCard(c) : _humanPlay(c),
+                          child: _card(c, cw, dim: dim, hl: _hintCard == c || picked || _received.contains(c)),
                         ),
                       ),
                     );
@@ -987,7 +1078,14 @@ class _TrickViewState extends State<TrickHandView> {
           ),
         Padding(
           padding: const EdgeInsets.only(bottom: 4),
-          child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+          // Tek elle oynama: düğmeler başparmak tarafında toplanır.
+          child: Row(
+              mainAxisAlignment: ctx.extras.oneHand
+                  ? (ctx.leftHanded ? MainAxisAlignment.start : MainAxisAlignment.end)
+                  : MainAxisAlignment.spaceEvenly,
+              children: [
+            VoiceButton(extras: ctx.extras, enabled: _myTurn && !_busy && !_ended, onCommand: _voice),
+            if (ctx.extras.oneHand) const SizedBox(width: 10),
             StudioRoundAction(
                 onPressed: _ended || _busy || !_myTurn ? null : _hint,
                 icon: Icons.lightbulb,

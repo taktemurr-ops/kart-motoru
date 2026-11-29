@@ -156,6 +156,13 @@ abstract class TableRules {
   /// Hamle bir karta dokunarak mı yapılır (tek kartlık oyna hamlesi)?
   bool isCardPlay(TAction a) => a.cards.length == 1 && a.kind == 0;
 
+  /// Sezgisel oyunlarda (taşlar) koçun hamle değerlendirmesi: yüksek iyi,
+  /// oyunun kendi biriminde. Değerlendirilemeyen hamlede null.
+  double? evalAction(TableState s, TAction a) => null;
+
+  /// Koçun "büyük hata" ölçeği (oyun biriminde).
+  double get coachScale => 10;
+
   /// Ekranda kısa durum.
   String status(TableState s, String lang) => '';
 

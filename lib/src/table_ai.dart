@@ -37,6 +37,40 @@ class TableAI {
     return cands[best];
   }
 
+  /// Koç için: adayların ortalama değeri (aynı benzetim, oyun puanı
+  /// biriminde). Taş oyunları gibi sezgisel oyunlarda motorun kendi hamle
+  /// değerlendirmesi ([TableRules.evalAction]) kullanılır.
+  Map<TAction, double> values(TableState s) {
+    final legal = rules.legalActions(s);
+    if (legal.length < 2) return const {};
+    if (rules.heuristicAI) {
+      final out = <TAction, double>{};
+      for (final a in legal) {
+        final v = rules.evalAction(s, a);
+        if (v != null) out[a] = v;
+      }
+      return out;
+    }
+    if (samples <= 0) return const {};
+    var cands = legal;
+    if (cands.length > 14) {
+      shuffleList(cands = List.of(legal), r);
+      cands = cands.take(14).toList();
+    }
+    final seat = s.turn;
+    final score = List<double>.filled(cands.length, 0);
+    for (var k = 0; k < samples; k++) {
+      final world = determinize(s, seat);
+      for (var i = 0; i < cands.length; i++) {
+        final w = world.copy();
+        rules.apply(w, cands[i]);
+        rollout(rules, w, r);
+        score[i] += rules.utility(w, seat);
+      }
+    }
+    return {for (var i = 0; i < cands.length; i++) cands[i]: score[i] / samples};
+  }
+
   TableState determinize(TableState s, int seat) {
     final w = s.copy();
     if (rules.revealHands) return w;

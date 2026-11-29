@@ -356,7 +356,43 @@ class OkeyRules extends TableRules {
   /// Rakip ustalığı (1..10): düşük düzeyde bot ara sıra zayıf taş atar,
   /// işine yarayan atığı kaçırır; 10'da hep en iyi bildiğini oynar.
   final int skill;
-  const OkeyRules({this.players = 4, this.partners = false, this.doubling = false, this.showIndicator = false, this.skill = 10});
+
+  /// Ev kuralı "renkli okey katı": bitiren elin bütün taşları (okey hariç)
+  /// tek renkse kazanılan puan iki kat.
+  final bool colorOkey;
+
+  /// Ev kuralı "çiftten bitene kat" (varsayılan açık): yedi çiftle bitiren
+  /// iki kat yazar; kapalıysa normal bitiş sayılır.
+  final bool pairBonus;
+  const OkeyRules({
+    this.players = 4,
+    this.partners = false,
+    this.doubling = false,
+    this.showIndicator = false,
+    this.skill = 10,
+    this.colorOkey = false,
+    this.pairBonus = true,
+  });
+
+  @override
+  TableRules withHouseRules(Map<String, Object> r) {
+    if (r.isEmpty) return this;
+    bool b(String k, bool d) => r[k] is bool ? r[k] as bool : d;
+    return OkeyRules(
+        players: players,
+        partners: partners,
+        doubling: doubling,
+        showIndicator: showIndicator,
+        skill: skill,
+        colorOkey: b('colorOkey', colorOkey),
+        pairBonus: b('doubleFinish', pairBonus));
+  }
+
+  /// Taşların (okeyler hariç) hepsi aynı renkte mi.
+  bool oneColour(TableState s, Iterable<KCard> tiles) {
+    final cols = {for (final t in tiles) if (okeyMeaning(t, kind(s)) >= 0) okeyMeaning(t, kind(s)) ~/ 13};
+    return cols.length == 1;
+  }
 
   /// Taş oyunlarında Monte Carlo benzetimi yerine güçlü sezgisel oyuncu: el
   /// çok uzun, rastgele benzetimler okey atmak gibi garip hamleler seçebiliyordu.
@@ -364,8 +400,14 @@ class OkeyRules extends TableRules {
   bool get heuristicAI => true;
 
   @override
-  TableRules forDifficulty(int difficulty) =>
-      OkeyRules(players: players, partners: partners, doubling: doubling, showIndicator: showIndicator, skill: difficulty.clamp(1, 10));
+  TableRules forDifficulty(int difficulty) => OkeyRules(
+      players: players,
+      partners: partners,
+      doubling: doubling,
+      showIndicator: showIndicator,
+      skill: difficulty.clamp(1, 10),
+      colorOkey: colorOkey,
+      pairBonus: pairBonus);
 
   /// Zayıf hamle olasılığı: 1. düzeyde %45, 10. düzeyde hiç.
   bool blunder(SeededRandom r) => r.nextInt(100) < (10 - skill.clamp(1, 10)) * 5;
@@ -381,8 +423,14 @@ class OkeyRules extends TableRules {
   MatchFormat get matchFormat => const MatchFormat(start: 20);
 
   @override
-  TableRules rulesForMatch(int deal, List<List<int>> history) =>
-      OkeyRules(players: players, partners: partners, doubling: doubling, showIndicator: true, skill: skill);
+  TableRules rulesForMatch(int deal, List<List<int>> history) => OkeyRules(
+      players: players,
+      partners: partners,
+      doubling: doubling,
+      showIndicator: true,
+      skill: skill,
+      colorOkey: colorOkey,
+      pairBonus: pairBonus);
 
   /// Elin kazandırdığı puanlar diğerlerinden düşülür (eşli oyunda karşı taraftan).
   @override
@@ -522,8 +570,10 @@ class OkeyRules extends TableRules {
         s.vars[0] = 1;
       case 9:
         final t = a.cards.first;
-        final kindDone = _finishKind(s, h, t);
+        var kindDone = _finishKind(s, h, t);
+        if (kindDone == 2 && !pairBonus) kindDone = 1;
         h.remove(t);
+        final flush = colorOkey && oneColour(s, h);
         s.piles[1].add(t);
         _setDiscard(s, p, t);
         var pts = 2;
@@ -534,6 +584,7 @@ class OkeyRules extends TableRules {
         } else if (kindDone == 2 || okeyOut) {
           pts = 4;
         }
+        if (flush) pts *= 2;
         _award(s, p, pts);
         s.vars[2] = p + 1;
         s.over = true;
@@ -562,6 +613,18 @@ class OkeyRules extends TableRules {
 
   @override
   bool isCardPlay(TAction a) => a.kind == 0;
+
+  /// Koç: atılan taştan sonra elde perlere giren taş sayısı; bitirmek en iyisi.
+  @override
+  double? evalAction(TableState s, TAction a) {
+    if (a.kind == 9) return 20;
+    if (a.kind != 0 || a.cards.isEmpty) return null;
+    final rest = [...s.hands[s.turn]]..remove(a.cards.first);
+    return okeyCoverPlan(meanings(s, rest)).$1.toDouble();
+  }
+
+  @override
+  double get coachScale => 3;
 
   @override
   TAction quick(TableState s, SeededRandom r) {
@@ -660,7 +723,23 @@ class Okey101Rules extends OkeyRules {
   /// yaygın 101 uygulamaları ve pagat sabit 101 / 5 çift kullanır; artan
   /// açılış (okey-gg varsayılanı) ayarlardan açılan bir ev kuralıdır.
   final bool? progressive;
-  const Okey101Rules({super.players = 4, super.partners = false, super.skill = 10, this.wrap = false, this.progressive});
+  const Okey101Rules(
+      {super.players = 4, super.partners = false, super.skill = 10, super.colorOkey, this.wrap = false, this.progressive});
+
+  /// Ev kuralları: artan açılış, eşli oyun, renkli okey katı.
+  @override
+  TableRules withHouseRules(Map<String, Object> r) {
+    if (r.isEmpty) return this;
+    bool b(String k, bool d) => r[k] is bool ? r[k] as bool : d;
+    final pairs = b('partners', partners);
+    return Okey101Rules(
+        players: pairs ? 4 : players,
+        partners: pairs,
+        skill: skill,
+        colorOkey: b('colorOkey', colorOkey),
+        wrap: wrap,
+        progressive: r['risingOpen'] is bool ? r['risingOpen'] as bool : progressive);
+  }
 
   /// Oyuncunun masa ayarı (çevrimdışı oyunlarda; varsayılan kapalı).
   static bool houseProgressive = false;
@@ -679,7 +758,8 @@ class Okey101Rules extends OkeyRules {
   int pairNeed(TableState s) => isProgressive && s.vars.length > _maxPairVar ? math.max(5, s.vars[_maxPairVar] + 1) : 5;
 
   @override
-  TableRules forDifficulty(int difficulty) => Okey101Rules(players: players, partners: partners, skill: difficulty.clamp(1, 10), progressive: progressive);
+  TableRules forDifficulty(int difficulty) => Okey101Rules(
+      players: players, partners: partners, skill: difficulty.clamp(1, 10), colorOkey: colorOkey, wrap: wrap, progressive: progressive);
 
   /// Maç: önceden belirlenen sayıda el (9) oynanır; ceza puanları toplanır,
   /// en az cezası olan kazanır.
@@ -736,6 +816,24 @@ class Okey101Rules extends OkeyRules {
     }
     return s;
   }
+
+  /// Koç: atıştan sonra elde kalanla kurulabilecek per değeri (açtıysa
+  /// elde kalan yükün eksisi); oyun içi cezalı atış (okey ya da işlek taş)
+  /// 101 düşer.
+  @override
+  double? evalAction(TableState s, TAction a) {
+    if (a.kind != 0 || a.cards.isEmpty) return null;
+    final t = a.cards.first;
+    final rest = [...s.hands[s.turn]]..remove(t);
+    final p = s.turn;
+    final base = opened(s, p)
+        ? -[for (final x in rest) okeyMeaning(x, kind(s)) < 0 ? 0 : value(s, x)].fold<int>(0, (x, y) => x + y).toDouble()
+        : bestGroups(s, rest).$2.toDouble();
+    return base - (discardPenalty(s, t) ? 101 : 0);
+  }
+
+  @override
+  double get coachScale => 20;
 
   bool opened(TableState s, int p) => (s.vars[2] >> p) & 1 == 1;
   bool pairOpened(TableState s, int p) => (s.vars[3] >> p) & 1 == 1;
@@ -1137,6 +1235,15 @@ class Okey101Rules extends OkeyRules {
     return (sum, jokers);
   }
 
+  bool _ownMeldsOneColour(TableState s, int p) {
+    final tiles = <KCard>[];
+    final ms = melds(s);
+    for (var i = 0; i < ms.length; i++) {
+      if (meldOwner(s, i) == p) tiles.addAll(ms[i]);
+    }
+    return tiles.isNotEmpty && oneColour(s, tiles);
+  }
+
   void _end(TableState s, int winner, bool okeyOut) {
     s.over = true;
     if (winner < 0 && s.vars[2] == 0) {
@@ -1154,7 +1261,9 @@ class Okey101Rules extends OkeyRules {
     final pairWin = winner >= 0 && pairOpened(s, winner);
     // Elden bitme: aynı turda açıp bitirmek, başka kimse açmamışken (pagat).
     final elden = winner >= 0 && s.vars.length > _nowVar && (s.vars[_nowVar] >> winner) & 1 == 1 && s.vars[2] == 1 << winner;
-    final mult = (okeyOut ? 2 : 1) * (pairWin ? 2 : 1);
+    // Renkli okey katı (ev kuralı): bitirenin açtığı bütün perler tek renk.
+    final flush = colorOkey && winner >= 0 && !pairWin && _ownMeldsOneColour(s, winner);
+    final mult = (okeyOut ? 2 : 1) * (pairWin ? 2 : 1) * (flush ? 2 : 1);
     for (var p = 0; p < seats; p++) {
       int pen;
       if (partners && winner >= 0 && p == (winner + 2) % seats) {

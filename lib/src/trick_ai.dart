@@ -38,6 +38,24 @@ class TrickAI {
     return legal[best];
   }
 
+  /// Koç için: her yasal kartın ortalama değeri (aynı benzetim, oyun puanı
+  /// biriminde). Tek yasal kart varsa boş (değerlendirilecek seçim yok).
+  Map<KCard, double> values(TrickState s, int seat) {
+    final legal = rules.legalPlays(s, seat);
+    if (legal.length < 2 || samples <= 0) return const {};
+    final score = List<double>.filled(legal.length, 0);
+    for (var k = 0; k < samples; k++) {
+      final world = determinize(s, seat);
+      for (var i = 0; i < legal.length; i++) {
+        final w = world.copy();
+        rules.play(w, seat, legal[i]);
+        rollout(rules, w, r);
+        score[i] += rules.utility(w, seat);
+      }
+    }
+    return {for (var i = 0; i < legal.length; i++) legal[i]: score[i] / samples};
+  }
+
   /// Bilinmeyen kartları diğer koltuklara (ve kapalı kartlara) dağıt.
   TrickState determinize(TrickState s, int seat) {
     final w = s.copy();

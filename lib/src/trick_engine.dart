@@ -365,6 +365,10 @@ abstract class TrickRules {
   /// Maç biçimi (hedef puan ya da el sayısı); null: maç modu yok.
   MatchFormat? get matchFormat => null;
 
+  /// Oyuncunun seçtiği ev kuralları (oyun içi ayarlar); yalnız desteklenen
+  /// kurallar uygulanır, gerisi yok sayılır.
+  TrickRules withHouseRules(Map<String, Object> rules) => this;
+
   /// Bitmiş bir elin maç puanları (koltuk başına; ortaklıkta eşler aynı).
   List<int> matchPoints(TrickState s) => handScores(s);
 

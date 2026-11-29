@@ -10,10 +10,12 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_riverpod: ^2.6.1
+  # Sesli komut: cihazın konuşma tanıması (yalnız kullanıcı açarsa izin ister).
+  speech_to_text: '>=7.0.0 <9.0.0'
   studio_core:
     git:
       url: https://github.com/taktemurr-ops/studio-core
-      ref: 668c6f5d74b4e0550f4c0248a4eaba79e1b0c2c5
+      ref: 980e414b4e033624964c7f69228d373630de0d62
 
 dev_dependencies:
   flutter_test:
