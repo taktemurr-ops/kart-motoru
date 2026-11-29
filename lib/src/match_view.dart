@@ -67,7 +67,10 @@ class _MatchViewState extends State<MatchView> {
   MatchLink? get net => ctx.match;
   String get lang => ctx.lang;
   bool get _multi => ctx.seats.isNotEmpty;
-  int get me => net?.mySeat ?? 0;
+  int get me {
+    final m = net?.mySeat ?? 0;
+    return m < 0 ? 0 : m;
+  }
   bool _isLocal(int seat) => _multi ? ctx.role(seat) == SeatRole.local : seat == 0;
   bool _isAi(int seat) => _multi ? (ctx.role(seat) == SeatRole.ai || (net?.dropped.contains(seat) ?? false)) : seat != 0;
 
@@ -342,7 +345,7 @@ class _MatchViewState extends State<MatchView> {
   String _seatName(int seat) {
     final n = plan.seats;
     if (_multi && (ctx.passAndPlay || ctx.role(seat) != SeatRole.ai)) {
-      return seat == me && net != null ? Strings.tx(lang, 'Sen', 'You') : ctx.seatName(seat);
+      return seat == me && net != null && !ctx.spectating ? Strings.tx(lang, 'Sen', 'You') : ctx.seatName(seat);
     }
     if (seat == me) return Strings.tx(lang, 'Sen', 'You');
     // Masadaki adlarla aynı (yapay zekâ oyuncularının adları).

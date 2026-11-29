@@ -39,6 +39,15 @@ class TableGameRules extends GameRules<TableLevel> {
   @override
   int get onlineVersion => 3;
 
+  /// Arkadaşın masası izlenebilir (eller kapalı), sıra bekletmeli arkadaş
+  /// maçı ve internetsiz yerel ağ masası açılabilir.
+  @override
+  bool get spectate => true;
+  @override
+  bool get asyncPlay => true;
+  @override
+  bool get nearbyPlay => true;
+
   @override
   final String gameId;
   final TableRules Function(int difficulty) rulesFor;
