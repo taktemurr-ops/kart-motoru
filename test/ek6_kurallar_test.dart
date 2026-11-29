@@ -138,6 +138,13 @@ void main() {
       expect(s.hands[2], isEmpty, reason: 'eşin kartları kapandı');
       expect(s.turn, 3, reason: 'dağıtan açık kartı alıp atar');
       r.applyBid(s, 3, r.aiBid(s, 3, SeededRandom(1)));
+      // Savunanlar (önce kozcunun solu) tek başına savunmayı geçer.
+      expect(r.biddingOver(s), isFalse);
+      expect(s.turn, 1);
+      expect(r.legalBids(s, 1), [0, EuchreRules.defendAlone]);
+      r.applyBid(s, 1, 0);
+      expect(s.turn, 3);
+      r.applyBid(s, 3, 0);
       expect(r.biddingOver(s), isTrue);
       r.finishBidding(s);
       expect(r.alone(s), isTrue);
@@ -164,7 +171,50 @@ void main() {
       r.applyBid(s, 0, EuchreRules.aloneBase + suitOf(up));
       expect(s.hands[2], isEmpty);
       expect(s.kitty.first, up);
+      expect(s.turn, 1, reason: 'dağıtan atmaz; savunma kararı');
+      r.applyBid(s, 1, 0);
+      r.applyBid(s, 3, 0);
       expect(r.biddingOver(s), isTrue);
+    });
+
+    test('savunmada tek başına: kozcu tek başına iken; eşi oynamaz, savunan açar, kozcu batarsa 4 puan', () {
+      final s = r.deal(r.deck(), 3);
+      final up = s.kitty.first;
+      r.applyBid(s, 0, EuchreRules.aloneBase + suitOf(up));
+      r.applyBid(s, 3, r.aiBid(s, 3, SeededRandom(1))); // dağıtan atar
+      expect(s.turn, 1);
+      r.applyBid(s, 1, 0);
+      r.applyBid(s, 3, EuchreRules.defendAlone);
+      expect(r.loneDefender(s), 3);
+      expect(s.hands[1], isEmpty, reason: 'savunanın eşi oynamaz');
+      expect(r.biddingOver(s), isTrue);
+      r.finishBidding(s);
+      expect(s.leader, 3, reason: 'iki kişi tek başına: savunan açar');
+      expect(r.trickSize(s), 2);
+      expect(r.nextSeat(s, 3), 0);
+      expect(r.nextSeat(s, 0), 3);
+      final d = TrickState(seats: 4, hands: List.generate(4, (_) => <KCard>[]), kitty: [], dealer: 3)
+        ..declarer = 0
+        ..trump = kHearts
+        ..contract = 1
+        ..extra = 13;
+      d.tricks[0] = 2;
+      d.tricks[3] = 3;
+      expect(r.handScores(d), [0, 4, 0, 4]);
+      d.tricks[0] = 3;
+      d.tricks[3] = 2;
+      expect(r.handScores(d), [1, 0, 1, 0]);
+    });
+
+    test('kozcu tek başına değilse savunma kararı sorulmaz; kural kapalıysa da', () {
+      final s = r.deal(r.deck(), 3);
+      r.applyBid(s, 0, 100 + suitOf(s.kitty.first));
+      r.applyBid(s, 3, r.aiBid(s, 3, SeededRandom(1)));
+      expect(r.biddingOver(s), isTrue);
+      const off = EuchreRules(allowDefendAlone: false);
+      final t = off.deal(off.deck(), 2);
+      off.applyBid(t, 0, EuchreRules.aloneBase + suitOf(t.kitty.first));
+      expect(off.biddingOver(t), isTrue);
     });
 
     test('puan: tek başına beş el 4, üç-dört el 1, alamazsa karşıya 2', () {
@@ -194,14 +244,17 @@ void main() {
       expect(r.aiBid(s, 0, SeededRandom(3)), EuchreRules.aloneBase + t);
     });
 
-    test('bot-bot: 300 el biter, tek başına eller de oynanır', () {
+    test('bot-bot: 1500 el biter, tek başına eller de oynanır', () {
       final g = TrickGameRules(gameId: 'euchre', rulesFor: (_) => const EuchreRules());
-      var lone = 0;
-      for (var i = 0; i < 300; i++) {
+      var lone = 0, defLone = 0;
+      for (var i = 0; i < 1500; i++) {
         final lv = g.generate(const LevelPlanner(gameId: 'ek6', optionalMechanics: []).spec(i + 1));
         final end = TrickGameRules.simulate(lv, seat0Samples: 4);
         expect(end.phase, TrickPhase.over, reason: 'el $i');
-        if (r.alone(end)) {
+        if (r.loneDefender(end) >= 0) {
+          defLone++;
+          expect(end.played.length, 10, reason: 'iki oyuncu × beş el');
+        } else if (r.alone(end)) {
           lone++;
           expect(end.played.length, 15, reason: 'üç oyuncu × beş el');
           expect(end.tricks[end.partnerOf(end.declarer)], 0);
@@ -213,7 +266,7 @@ void main() {
       }
       expect(lone, greaterThan(0));
       // ignore: avoid_print
-      print('euchre bot-bot: 300 el, $lone tek başına');
+      print('euchre bot-bot: 1500 el, $lone tek başına, $defLone tek başına savunma');
     });
   });
 
