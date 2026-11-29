@@ -49,6 +49,29 @@ class KonkenRules extends TableRules {
     this.limit = 500,
   });
 
+  /// Oyuncunun seçtiği ev kuralları (oyun içi ayar ekranı): açılış eşiği,
+  /// joker sayısı, eldeki kart, joker cezası, konken katı, masadan joker alma.
+  @override
+  TableRules withHouseRules(Map<String, Object> r) {
+    if (r.isEmpty) return this;
+    int i(String k, int d, int lo, int hi) {
+      final v = r[k];
+      return v is int && v >= lo && v <= hi ? v : d;
+    }
+
+    bool b(String k, bool d) => r[k] is bool ? r[k] as bool : d;
+    return KonkenRules(
+      jokerSwap: b('jokerSwap', jokerSwap),
+      players: players,
+      handSize: i('handSize', handSize, 7, 14),
+      jokers: i('jokers', jokers, 0, 4),
+      openMin: i('openMin', openMin, 0, 120),
+      jokerPenalty: i('jokerPenalty', jokerPenalty, 0, 50),
+      konkenDouble: b('konkenDouble', konkenDouble),
+      limit: limit,
+    );
+  }
+
   @override
   bool get counterClockwise => true;
 

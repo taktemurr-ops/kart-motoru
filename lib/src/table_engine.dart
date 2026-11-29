@@ -180,6 +180,10 @@ abstract class TableRules {
   /// Zorluk düzeyine (1..10) göre kurallar (ör. rakip ustalığı).
   TableRules forDifficulty(int difficulty) => this;
 
+  /// Oyuncunun seçtiği ev kuralları (studio_core HouseRules); yalnız
+  /// desteklenen kurallar uygulanır, gerisi yok sayılır.
+  TableRules withHouseRules(Map<String, Object> rules) => this;
+
   /// Rakiplerin elleri kapalıdır; bilinmeyen kartlar her benzetimde yeniden
   /// dağıtılır. Bazı oyunlarda (Balık Tut) bilinen kartlar vardır.
   List<KCard> knownCards(TableState s, int seat) => const [];
