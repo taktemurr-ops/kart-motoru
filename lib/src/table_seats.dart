@@ -492,9 +492,9 @@ class SuitIconPainter extends CustomPainter {
 /// "Sen" ve yapay zekâ oyuncularının adları.
 String tableSeatName(PlayContext ctx, int seat, int me, int seats) {
   if (ctx.seats.isNotEmpty && (ctx.passAndPlay || ctx.role(seat) != SeatRole.ai)) {
-    return seat == me && ctx.match != null ? Strings.tx(ctx.lang, 'Sen', 'You') : ctx.seatName(seat);
+    return seat == me && ctx.match != null && !ctx.spectating ? Strings.tx(ctx.lang, 'Sen', 'You') : ctx.seatName(seat);
   }
-  if (seat == me) return Strings.tx(ctx.lang, 'Sen', 'You');
+  if (seat == me && !ctx.spectating) return Strings.tx(ctx.lang, 'Sen', 'You');
   return botName((seat - me + seats) % seats, ctx.lang, salt: ctx.spec.seed.abs() % 8);
 }
 

@@ -82,6 +82,15 @@ class TrickGameRules extends GameRules<TrickLevel> {
   @override
   int get onlineVersion => 3;
 
+  /// Arkadaşın masası izlenebilir (eller kapalı), sıra bekletmeli arkadaş
+  /// maçı ve internetsiz yerel ağ masası açılabilir.
+  @override
+  bool get spectate => true;
+  @override
+  bool get asyncPlay => true;
+  @override
+  bool get nearbyPlay => true;
+
   @override
   List<GameStat> get gameStats => const [
         GameStat('tricks_taken', 'Alınan el', 'Tricks taken', scale: 100),

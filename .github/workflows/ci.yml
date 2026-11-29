@@ -36,4 +36,4 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter test --reporter expanded --tags online --run-skipped test/online_multi_test.dart
+      - run: flutter test --reporter expanded --tags online --run-skipped test/online_multi_test.dart test/sosyal_test.dart

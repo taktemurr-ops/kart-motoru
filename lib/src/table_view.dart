@@ -150,7 +150,8 @@ class _TableViewState extends State<TableHandView> {
   /// Eli ekranda gösterilen koltuk.
   int get me {
     final m = _match;
-    if (m != null) return m.mySeat;
+    // İzleyici: masa 0. koltuğun yerinden, o koltuğun eli kapalı çizilir.
+    if (m != null) return m.mySeat < 0 ? 0 : m.mySeat;
     if (ctx.passAndPlay) return _shown;
     return 0;
   }
@@ -227,7 +228,11 @@ class _TableViewState extends State<TableHandView> {
     super.dispose();
   }
 
-  void _persist() => ctx.saveResume({'snap': s.serialize(), 'secs': _seconds, 'hints': _hints});
+  void _persist() {
+    ctx.saveResume({'snap': s.serialize(), 'secs': _seconds, 'hints': _hints});
+    // Sıra bekletmeli maç: sıradaki koltuk bildirilir ("sıra sende").
+    if (_match != null && !s.over) ctx.reportTurn(s.turn);
+  }
 
   Duration get _pace => paced(ctx, const Duration(milliseconds: 650));
 
@@ -488,7 +493,10 @@ class _TableViewState extends State<TableHandView> {
       );
 
   /// Elde bir kart: ad, dokunma ve (yalnız tek kartlık oyunda) masaya sürükleme.
-  Widget _handCard(KCard c, List<TAction> legal, Widget child) => PlayablePiece(
+  Widget _handCard(KCard c, List<TAction> legal, Widget child) => ctx.spectating
+      // İzleyici: kartlar kapalı, adları okunmaz.
+      ? child
+      : PlayablePiece(
         ctx: ctx,
         card: c,
         label: pieceName(ctx, c, tileStyle: rules.tileStyle),
@@ -504,7 +512,7 @@ class _TableViewState extends State<TableHandView> {
 
   String _seatName(int seat) {
     if (_multi && (ctx.passAndPlay || ctx.role(seat) != SeatRole.ai)) {
-      return seat == me && _match != null ? Strings.tx(ctx.lang, 'Sen', 'You') : ctx.seatName(seat);
+      return seat == me && _match != null && !ctx.spectating ? Strings.tx(ctx.lang, 'Sen', 'You') : ctx.seatName(seat);
     }
     seat = (seat - me + s.seats) % s.seats;
     // Saat yönünün tersine dönen masada sıradaki (1) sağda oturur.
@@ -550,7 +558,7 @@ class _TableViewState extends State<TableHandView> {
                     duration: const Duration(milliseconds: 180),
                     left: left0 + step * (i - from),
                     top: sel ? 0 : 8,
-                    child: _handCard(c, legal, _card(c, cw, dim: s.turn == me && legal.isNotEmpty && !ok, hl: hl || sel)),
+                    child: _handCard(c, legal, _card(c, cw, up: !ctx.spectating, dim: s.turn == me && legal.isNotEmpty && !ok, hl: hl || sel)),
                   );
                 }(),
             ]);
@@ -696,7 +704,7 @@ class _TableViewState extends State<TableHandView> {
                 final hl = _hint != null && _hint!.cards.contains(c);
                 return Padding(
                   padding: EdgeInsets.only(left: tw * 0.02, right: tw * 0.02, bottom: sel ? 8 : 0, top: sel ? 0 : 8),
-                  child: _handCard(c, legal, _card(c, tw, dim: s.turn == me && legal.isNotEmpty && !ok, hl: hl || sel)),
+                  child: _handCard(c, legal, _card(c, tw, up: !ctx.spectating, dim: s.turn == me && legal.isNotEmpty && !ok, hl: hl || sel)),
                 );
               }(),
           ]),
@@ -869,7 +877,7 @@ class _TableViewState extends State<TableHandView> {
                     duration: const Duration(milliseconds: 180),
                     left: left0 + step * i,
                     top: sel ? 0 : (ok ? 6 : 16),
-                    child: _handCard(c, legal, _card(c, cw, dim: s.turn == me && legal.isNotEmpty && !ok, hl: hl || sel)),
+                    child: _handCard(c, legal, _card(c, cw, up: !ctx.spectating, dim: s.turn == me && legal.isNotEmpty && !ok, hl: hl || sel)),
                   );
                 }(),
             ]);

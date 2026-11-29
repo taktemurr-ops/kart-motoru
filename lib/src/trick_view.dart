@@ -109,7 +109,8 @@ class _TrickViewState extends State<TrickHandView> {
 
   int get me {
     final m = _match;
-    if (m != null) return m.mySeat;
+    // İzleyici: masa 0. koltuğun yerinden, o koltuğun eli kapalı çizilir.
+    if (m != null) return m.mySeat < 0 ? 0 : m.mySeat;
     if (ctx.passAndPlay) return _shown;
     return 0;
   }
@@ -224,7 +225,10 @@ class _TrickViewState extends State<TrickHandView> {
     super.dispose();
   }
 
-  void _persist() => ctx.saveResume({'snap': s.serialize(), 'secs': _seconds, 'hints': _hints});
+  void _persist() {
+    ctx.saveResume({'snap': s.serialize(), 'secs': _seconds, 'hints': _hints});
+    if (_match != null && s.phase != TrickPhase.over) ctx.reportTurn(s.turn);
+  }
 
   Duration get _pace => paced(ctx, const Duration(milliseconds: 520));
 
@@ -1064,11 +1068,11 @@ class _TrickViewState extends State<TrickHandView> {
                         child: PlayablePiece(
                           ctx: ctx,
                           card: c,
-                          label: _cardName(c),
+                          label: ctx.spectating ? '' : _cardName(c),
                           // Yalnız sırası gelmiş oynanabilir kart masaya sürüklenir.
                           enabled: ok && _myTurn && !_busy && s.phase == TrickPhase.play,
                           onTap: () => picking ? _pickCard(c) : _humanPlay(c),
-                          child: _card(c, cw, dim: dim, hl: _hintCard == c || picked || _received.contains(c)),
+                          child: _card(c, cw, up: !ctx.spectating, dim: dim, hl: _hintCard == c || picked || _received.contains(c)),
                         ),
                       ),
                     );
