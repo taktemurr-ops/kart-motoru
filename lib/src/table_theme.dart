@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:studio_core/app/app_state.dart';
 import 'package:studio_core/app/game_api.dart';
+import 'package:studio_core/app/game_skin.dart';
 import 'package:studio_core/app/theme.dart' show Palettes;
 
 import 'card_painter.dart';
@@ -226,7 +227,29 @@ class KartTableTheme {
     }
   }
 
-  static KartTableTheme of(BuildContext context) => forGame(gameIdOf(context) ?? debugGameId ?? '');
+  static KartTableTheme of(BuildContext context) => forGame(gameIdOf(context) ?? debugGameId ?? '').skinned(GameSkin.current);
+
+  /// Merkez teması ve turnuva kozmetikleri (yalnız görünüm): kakma merkezin
+  /// vurgu rengini, "Altın masa" altın kenar ve kakmayı, kozmetik kart arkası
+  /// sırt renklerini ve desenini alır. Çuha rengi oyunun kendi rengidir.
+  KartTableTheme skinned(GameSkin? s) {
+    if (s == null) return this;
+    final back = s.cardBack;
+    return KartTableTheme(
+      id: id,
+      feltLight: feltLight,
+      feltMid: feltMid,
+      feltDark: feltDark,
+      pattern: pattern,
+      ornament: ornament,
+      railLight: s.goldTable ? s.frame.first : railLight,
+      railDark: s.goldTable ? s.frame.last : railDark,
+      trim: s.trim,
+      backA: back != null ? back.first : backA,
+      backB: back != null ? back.last : backB,
+      back: s.backPattern ?? this.back,
+    );
+  }
 
   /// Testlerde (AppState kapsamı yokken) kullanılacak oyun kimliği.
   static String? debugGameId;
