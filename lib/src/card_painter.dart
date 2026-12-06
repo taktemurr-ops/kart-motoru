@@ -347,6 +347,15 @@ void _paintFace(Canvas c, RRect rr, KCard card, CardStyle s) {
   }
   final rank = rankOf(card), suit = suitOf(card);
   final col = s.suitColor(suit);
+  // Zengin görsel paketli merkez: iri köşe değeri ve büyük tek simge
+  // (tasarımdaki sade kart yüzü; dar sütunlarda da okunaklı).
+  if (GameSkin.current?.plainTable == true && !s.spanish) {
+    final lab = _label(rankLabel(rank), w * 0.40, col);
+    lab.paint(c, Offset(r.left + w * 0.07, r.top + w * 0.02));
+    final big = w * 0.56;
+    paintSuit(c, suit, Rect.fromLTWH(r.right - big - w * 0.08, r.bottom - big - w * 0.1, big, big), col);
+    return;
+  }
   // Köşe: değer + küçük simge (sol üst), ters köşe (sağ alt).
   final fs = w * 0.30;
   final lab = _label((s.spanish ? spanishRankLabel(rank) : rankLabel(rank)), fs, col);
