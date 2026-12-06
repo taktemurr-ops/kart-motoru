@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:studio_core/app/game_skin.dart';
 import 'package:studio_core/app/game_api.dart';
 import 'package:studio_core/app/services/audio.dart';
 import 'package:studio_core/core/game_rules.dart';
@@ -294,10 +295,82 @@ class _SolitaireViewState extends State<SolitaireView> {
   @override
   Widget build(BuildContext context) => FeltTable(child: Builder(builder: _build));
 
+  /// Baştan dağıt: aynı dağıtım ilk haline döner (sayaçlar sıfırlanır).
+  void _restart() {
+    setState(() {
+      game = SolGame(v, level.start);
+      _seconds = 0;
+      _hints = 0;
+      _undos = 0;
+      _hint = null;
+    });
+    _persist();
+  }
+
+  void _undo() {
+    setState(() {
+      game.undo();
+      _undos++;
+      _hint = null;
+    });
+    _persist();
+  }
+
+  /// Zengin görsel paketli merkezin alt araç çubuğu (tasarımdaki gibi).
+  Widget _toolbar() {
+    Widget btn(IconData icon, String label, VoidCallback? on, {Color color = Colors.white}) => Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Semantics(
+              button: true,
+              label: label,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: on,
+                  child: Ink(
+                    height: 74,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF1C6A36), Color(0xFF0B3D1E)]),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+                      boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.4), blurRadius: 6, offset: const Offset(0, 3))],
+                    ),
+                    child: Opacity(
+                      opacity: on == null ? 0.45 : 1,
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Icon(icon, color: color, size: 34),
+                        const SizedBox(height: 2),
+                        Text(label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+    final fin = v.canAutoFinish(game.s);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 4, 6, 8),
+      child: Row(children: [
+        btn(Icons.add_rounded, Strings.tx(ctx.lang, 'Yeni', 'New'), _ended ? null : _restart),
+        btn(Icons.lightbulb_rounded, ctx.t('hint'), _ended ? null : _useHint, color: const Color(0xFFFFC83A)),
+        btn(Icons.undo_rounded, ctx.t('undo'), game.canUndo && !_ended ? _undo : null),
+        btn(Icons.done_all_rounded, Strings.tx(ctx.lang, 'Bitir', 'Finish'), fin && !_ended ? _autoFinish : null),
+      ]),
+    );
+  }
+
   Widget _build(BuildContext context) {
     final style = _style;
+    final rich = GameSkin.current?.toolbar == true;
     return Column(children: [
-      Padding(
+      if (!rich) Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         child: Row(children: [
           Expanded(
@@ -353,7 +426,7 @@ class _SolitaireViewState extends State<SolitaireView> {
           );
         }),
       ),
-      Padding(
+      if (rich) _toolbar() else Padding(
         padding: const EdgeInsets.only(bottom: 6, top: 2),
         child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
           StudioRoundAction(onPressed: _ended ? null : _useHint, icon: Icons.lightbulb, tooltip: ctx.t('hint')),

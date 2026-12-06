@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:studio_core/app/game_skin.dart';
 
 import 'cards.dart';
 import 'studio_chrome.dart';
@@ -579,6 +580,10 @@ class FeltTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = StudioLook.of(context);
+    // Zengin görsel paketli merkez: sade çuha, kenarsız, ortada soluk maça.
+    if (GameSkin.current?.plainTable == true) {
+      return StudioChrome(child: CustomPaint(painter: const _PlainFelt(), child: child));
+    }
     // Masa (çuha, kenar, süsleme, kart sırtı) oyunun kendi sanatıdır ve her
     // oyunda farklıdır (KartTableTheme); onaylı tasarımın çerçevesi (vurgu
     // kenarı, yuvarlak köşe) dünya zemininin üstüne oturur. İçindeki bütün
@@ -597,4 +602,31 @@ class FeltTable extends StatelessWidget {
       ),
     );
   }
+}
+
+
+/// Sade çuha: koyu yeşil radyal degrade, ortada büyük soluk maça (tasarımdaki
+/// oyun ekranı).
+class _PlainFelt extends CustomPainter {
+  const _PlainFelt();
+
+  @override
+  void paint(Canvas c, Size s) {
+    final r = Offset.zero & s;
+    c.drawRect(
+        r,
+        Paint()
+          ..shader = const RadialGradient(
+            center: Alignment(0, -0.1),
+            radius: 0.95,
+            colors: [Color(0xFF1E7A3E), Color(0xFF0E5128), Color(0xFF07331A)],
+            stops: [0, 0.6, 1],
+          ).createShader(r));
+    final w = s.width * 0.42;
+    final rect = Rect.fromCenter(center: Offset(s.width / 2, s.height * 0.72), width: w, height: w);
+    paintSuit(c, kSpades, rect, Colors.white.withValues(alpha: 0.05));
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
